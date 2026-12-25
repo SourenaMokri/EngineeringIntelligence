@@ -1,0 +1,203 @@
+# Engineering Intelligence Platform
+
+A .NET 10 modular monolith for Applied AI Engineering Module 2, Sections 2.1–2.14. The ASP.NET Core Minimal API remains the only deployable application and runs on port **5000**. Amazon Nova Micro, the existing AWS credential chain, in-memory storage and the external Docker observability stack are retained.
+
+## Solution architecture
+
+```text
+src/
+  EngineeringIntelligence.Api/             HTTP contracts, feature endpoints, middleware, composition
+  EngineeringIntelligence.Application/     EngineeringAnalysis, Meetings, Conversations, Chat prompts, Jobs
+  EngineeringIntelligence.AI.Core/          Chat, Invocation, Resilience, Routing, Conversations,
+                                           StructuredOutput, Accounting, Observability, Configuration
+  EngineeringIntelligence.AI.Bedrock/       AWS configuration, request/response mapping, provider invocation
+  EngineeringIntelligence.Infrastructure/  In-memory storage/cache, tools, jobs, file prompts, OTLP export
+  EngineeringIntelligence.Tests/           Existing xUnit suite and additional unit/fake-SDK regressions
+tests/
+  EngineeringIntelligence.IntegrationTests/ HTTP contract tests with an in-process host and fake AI
+Directory.Build.props                     Shared net10.0, nullable and implicit-usings settings
+Directory.Packages.props                  Central package versions
+.editorconfig                             Shared formatting
+```
+
+The existing test relocation into `src` was already present in the working tree and has been preserved. No microservices, databases, cloud resources or future course features were added.
+
+```mermaid
+graph TD
+    Api --> Application
+    Api --> Core[AI.Core]
+    Api --> Bedrock[AI.Bedrock]
+    Api --> Infrastructure
+    Application --> Core
+    Bedrock --> Core
+    Infrastructure --> Application
+    Infrastructure --> Core
+```
+
+AI.Core has no ASP.NET Core, AWS SDK, Application or Infrastructure dependency. Application depends only on AI.Core. AWS SDK integration is confined to AI.Bedrock. Infrastructure implements abstractions owned by their consumers: `IConversationStore` in Core, `IPromptProvider`, `IChatCacheService`, `IAiJobQueue` and `IAiJobStore` in Application. The API connects implementations through `AddAiCore`, `AddApplication`, `AddBedrockProvider`, `AddInfrastructure`, `AddApi` and `AddObservability`.
+
+Folders express features and responsibilities; each library uses its project namespace. HTTP-only input contracts stay in Api/Contracts. Shared use-case inputs/results retain their existing JSON shapes and are serialized directly, avoiding duplicate DTO hierarchies.
+
+## Refactoring assessment and implementation
+
+The baseline built with zero warnings/errors and passed **72 tests**. Its API targeted .NET 10, while its tests targeted .NET 11. The main issues were a roughly 970-line startup file, a 536-line Bedrock chat service mixing prompts, conversation conversion, tool orchestration and provider streaming, AWS request construction in application workflows, repeated text-message construction, and all services living in the API assembly.
+
+Other findings: streaming bypassed accounting; token/cost and capacity-wait instruments were declared without being recorded; provider exceptions reached HTTP handling; prompt v1/v2 system files were identical; Polly and Polly.Core were both referenced; AWS versions floated; job settings were repeatedly read from configuration; and exception-object logging could expose provider payloads. Existing singleton stores/queues already used locks/channels and the hosted worker already created a scope for scoped work. Those mechanisms were retained.
+
+Implementation proceeded through baseline verification, library extraction, neutral models/provider mapping, workflow and infrastructure separation, shared accounting, feature endpoint/startup extraction, regression coverage and documentation. Builds and tests were run between major stages.
+
+Major duplication removed:
+
+- `ModelRequests.Text` constructs buffered, streaming, routed and summary text requests.
+- `BedrockMessageMapper` and `BedrockDocumentMapper` own AWS message, schema and tool JSON conversion.
+- `AiInvocationAccounting` owns per-attempt reservations, completion and unknown usage for buffered and streaming calls.
+- `AiOperationObserver` shares operation tracing, status, logging, counters and duration recording.
+- `AiUsageLedger.Complete` emits token/cost measurements once per reservation.
+- v1/v2 meeting prompts share one unchanged system template; engineering, operational chat and conversation-summary prompts have explicit feature owners.
+- HTTP provider, budget and capacity error translation is centralized in `AiExceptionHandler`; endpoint-specific legacy envelopes and SSE error handling are retained.
+
+Removed/replaced classes: unused `CostAwareModelSelector`; empty `UnitTest1`; provider-named `IBedrockChatService` replaced by neutral `IChatService`; `BedrockChatService` split into reusable `ChatService`, injected tool instructions, provider mapping and `BedrockModelInvoker`; `BedrockConversationSummarizer` replaced by provider-neutral `ConversationSummarizer`. The Bedrock invoker, metered executor, resilience pipeline and existing telemetry instruments remain focused components, rather than parallel implementations. No working feature was removed.
+
+## AI invocation pipeline
+
+```text
+HTTP validation/rate limit/correlation
+  -> application use case or reusable chat/tool orchestration
+  -> provider-neutral ModelRequest and model selection
+  -> Bedrock request mapping
+  -> total deadline -> circuit breaker -> bounded retry
+  -> acquire concurrency permit -> attempt timeout
+  -> budget reservation + model operation span
+  -> shared singleton AWS client (SDK MaxErrorRetry = 0)
+  -> record actual usage/cost, or retain an unknown reservation
+  -> response mapping -> application result -> original HTTP contract
+```
+
+`AiResiliencePipeline` is the single buffered resilience policy implementation. Routed calls use a separate circuit per configured model, an overall routing deadline and routing-controlled fallback; the inner invoker does not also apply fallback. The provider's explicit `allowFallback` option retains the existing configured-fallback behavior. Ordinary chat, tools and summarisation retain their previous opt-in behavior: setting `FallbackModelId` alone does not enable fallback for them.
+
+Retries surround individual provider attempts, never a whole engineering workflow or tool execution. Permits are released before retry delays. Budget/capacity rejection and caller cancellation are not retried or routed to another model. Failed attempts retain conservative reservations because usage may be unknown.
+
+Streaming shares request construction, validation, capacity, accounting, tracing and a total deadline. It executes once and is never retried or replayed, even before its first chunk. It keeps the capacity lease until the stream is disposed. Usage metadata completes its reservation once; interrupted streams without usage remain unknown. Streaming does not apply buffered retry/circuit/fallback policies, preserving its distinct execution semantics.
+
+`ai.invocations` counts logical model invocations once, independently of physical retries. `ai.operations` distinguishes `operation_type=model` (physical provider attempts), `request` (routed requests) and `tool` (tool executions). Engineering `modelCalls` remains the logical stage count: **Single 1, Chained 2, Parallel 4**, independent of retries. The parallel workflow extracts facts, runs risk/action stages concurrently, then generates its report. Structured extraction retains its one explicit repair invocation and aggregates both responses' token counts.
+
+Tools are bounded to five model calls and eight executions. Assistant tool-use messages and user tool-result messages retain ordering and matching identifiers. History and summaries remain data, and operational instructions still require fresh tool results for current questions. Conversations retain pairwise context trimming, summary updates, per-conversation gates, preference history, sliding expiry and isolation.
+
+## Extending existing features
+
+**Model provider:** implement Core's `IModelInvoker` using neutral `ModelRequest`, `ModelResponse` and stream events. Map SDK objects and errors inside the provider assembly. Reuse `AiResiliencePipeline`, `AiConcurrencyLimiter` and `AiInvocationAccounting`; keep SDK-level retries disabled when the shared pipeline owns retries. Implement `IModelInvokerRegistry` if routing is needed. Register the implementation at the API composition root. No workflow changes should be required.
+
+**AI workflow:** add a feature folder in Application, readable prompt definitions and a use case depending on `IChatService` or `IModelInvoker`. Pass cancellation through every asynchronous stage. Register it in `AddApplication`, add a thin endpoint in Api/Endpoints and test using a fake provider. Do not wrap a multi-step workflow in an automatic retry policy.
+
+**Tool:** add its neutral description/schema in `EngineeringToolDefinitions`, implement its operational behavior in Infrastructure/Tools and add dispatch/argument validation in `EngineeringToolExecutor`. Maintain the same tool name across these locations, return a result for the originating tool-use ID and test invalid arguments, cancellation and bounded interaction. AWS-specific conversion remains unchanged.
+
+Project boundaries allow later embedding, retrieval or evaluation abstractions to be added without coupling application use cases to AWS. Those capabilities are not implemented here.
+
+## Configuration and local startup
+
+```powershell
+dotnet restore EngineeringIntelligence.slnx
+dotnet build EngineeringIntelligence.slnx
+dotnet run --project src/EngineeringIntelligence.Api --launch-profile http
+# http://localhost:5000/health
+```
+
+Install the .NET 10 SDK and configure AWS credentials using the existing AWS SDK credential chain (for example your existing profile or environment). No credentials belong in appsettings or source control. The default region remains `ap-southeast-2`, chat model remains `apac.amazon.nova-micro-v1:0`, and routed model IDs/enabled flags remain unchanged. Real model endpoints require the existing account's model permissions and incur normal provider charges.
+
+| Section | Responsibility |
+|---|---|
+| `Bedrock` | `Region`, `ChatModel`; legacy section also binds neutral `ChatModelOptions` |
+| `ModelRouting` | Enabled models/capabilities, strategy inputs, simulation mode and routing deadline |
+| `AiResilience` | Retry count/delay, attempt/total timeouts, circuit settings and opt-in fallback ID |
+| `AiCostManagement` | Model pricing, token reservation estimates, daily/monthly budgets and output default |
+| `ConversationMemory` | History message/token limits, expiry, summaries and summary length |
+| `AiLimits` | HTTP requests/minute, shared provider concurrency, queue size and wait timeout |
+| `AiJobs` | Queue/worker settings, job retention/deadline, simulation delay and bounded capacity retry |
+| `OTEL_*` environment variables | Existing OpenTelemetry exporter settings and export interval |
+
+Existing configuration keys and environment override conventions are preserved (`Bedrock__ChatModel`, etc.). Important provider, resilience, pricing, conversation, capacity and queue settings are validated. Job worker/deadline/retry clamping is retained. New stores, caches and ledgers are not persistent: restarting the API clears conversations, cached answers, jobs and budget usage, as before.
+
+Package versions are centralized. AWS is pinned to the already-resolved `4.1.100.1`; Polly remains `8.9.1` and OpenTelemetry remains `1.22.0`. Redundant Polly.Core and duplicate prompt-copy entries were removed. New Microsoft.Extensions references and ASP.NET testing support target the existing .NET 10 platform; no unrelated major package upgrade was performed.
+
+## API inventory and compatibility
+
+JSON uses the existing web/camel-case serialization and string enum names. Validation limits, default modes, endpoint names, response fields and existing success/error status codes are retained. DTO definitions live with the consuming feature; anonymous legacy envelopes are visible in the endpoint handlers.
+
+| Method and path | Request → response contract |
+|---|---|
+| `GET /health` | → `{ status }` |
+| `POST /api/ai/chat` | `{ prompt }` → `ChatResponse` (response, modelId, token counts, latencyMs, stopReason) |
+| `POST /api/ai/chat/stream` | `{ prompt }` → SSE `ChatStreamEvent`: delta, stop, usage, completed/error |
+| `POST /api/ai/chat/cached` | `{ prompt }` → `{ response, cached }` |
+| `POST /api/ai/chat/tools` | `{ message }` → `ToolChatResponse` with tool execution results and token counts |
+| `POST /api/ai/chat/routed` | `RoutedChatRequest` → `RoutedChatResponse` (selected/executed models, complexity, strategy, fallback and simulation flags) |
+| `GET /api/ai/models` | → enabled `ModelDefinition[]` |
+| `POST /api/ai/routing/preview` | `RoutedChatRequest` → `ModelRoutingDecision` with selected/fallback model definitions |
+| `POST /api/engineering/analyse` | `{ transcript, mode=Parallel }` → `EngineeringAnalysisResponse` (workflowId, mode, report, modelCalls, duration, stages) |
+| `POST /api/meetings/summarise` | `{ transcript, promptVersion=v1 }` → `MeetingSummaryResponse` |
+| `POST /api/meetings/summarise/structured` | `{ transcript }` → `StructuredMeetingResponse`, including summary, decisions, action items, risks and repair flag |
+| `POST /api/ai/conversations` | → 201 `CreateConversationResponse` and Location |
+| `POST /api/ai/conversations/{conversationId:guid}/messages` | `{ message }` → `ConversationChatResponse` with context/history usage and tool executions |
+| `GET /api/ai/conversations/{conversationId:guid}` | → `ConversationHistoryResponse` |
+| `DELETE /api/ai/conversations/{conversationId:guid}` | → 204 |
+| `POST /api/ai/jobs` | `RoutedChatRequest` → 202 `{ jobId, status, createdAt, statusUrl, resultUrl }` |
+| `GET /api/ai/jobs/{jobId:guid}` | → `AiJobSnapshot` |
+| `GET /api/ai/jobs/{jobId:guid}/result` | → completed `{ jobId, status, durationMs, result }`, 202 pending or 409 failed/cancelled |
+| `DELETE /api/ai/jobs/{jobId:guid}` | → cancelled snapshot or 409 terminal-state error |
+| `GET /api/ai/usage/summary?simulated=false` | → `AiUsageReport` with daily/monthly totals |
+| `GET /api/ai/usage/records?simulated=false&limit=100` | → `AiUsageRecord[]` |
+| `GET /api/ai/usage/pricing` | → `ModelPricing[]` |
+| `GET /api/ai/limits/status` * | → permit/queue/successful/failed lease counters |
+| `POST /api/ai/limits/concurrency-test` * | → delayed completion message |
+| `POST /api/ai/limits/test` * | → rate-limited accepted message |
+| `POST /api/ai/routing/simulate-fallback` * | `RoutedChatRequest` → simulated `RoutedChatResponse` (requires simulation mode) |
+| `POST /api/ai/resilience/simulate/{scenario}` * | → `AiSimulationResult` |
+| `GET /api/debug/meeting-schema` * | → JSON schema |
+
+\* Development-only routes, unchanged. There are 28 route/method combinations in Development and 22 in Production. No new authentication or OpenAPI endpoints were introduced; neither was implemented in the baseline.
+
+## Testing
+
+```powershell
+dotnet test EngineeringIntelligence.slnx
+dotnet format EngineeringIntelligence.slnx --no-restore --verify-no-changes
+dotnet publish src/EngineeringIntelligence.Api -c Release -o artifacts/publish
+```
+
+Validated results: solution build succeeded with **0 warnings and 0 errors**; **100 existing/unit/fake-SDK tests and 22 HTTP integration tests passed (122 total)**. Formatting verification and Release publishing succeeded. The final published Production host returned healthy on port 5000 with an unavailable OTLP collector, without invoking a model. The test runner emitted only the existing artifacts-directory advisory described below.
+
+Tests use fake AI providers or an overridden AWS client with dummy credentials. They do not contact Bedrock, require real AWS credentials or incur model charges. Coverage includes workflow stage counts/concurrency/cancellation, provider/tool mapping, retry/fallback/capacity/budget accounting, streaming cancellation and non-replay, JSON validation, prompt escaping, conversation isolation/trimming, routing, DI, route inventory and HTTP contracts. HTTP tests omit background/exporter hosted services; worker behavior is covered separately in the existing fake-SDK tests.
+
+## Grafana observability
+
+Keep the existing Docker collector/Grafana/Loki/Tempo/Prometheus container running with its current volumes and dashboards. This repository does not contain its compose file, so the refactor does not create or replace that container. The API exports logs, metrics and traces to **`http://localhost:4318`** using **HTTP/protobuf**. Set `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_PROTOCOL` to override it. The launch profile previously used 4317/gRPC and now matches the requested 4318 endpoint. The service name remains `engineering-intelligence-api`.
+
+In Grafana, use the existing Prometheus data source for the `ai.invocations`, `ai.operations`, `ai.operation.duration`, `ai.tokens.input`, `ai.tokens.output`, `ai.cost.usd`, `ai.retries`, `ai.fallbacks`, budget/rate/concurrency counters and concurrency gauges (Prometheus may normalize dots to underscores). Use Tempo to inspect `EngineeringIntelligence.AI` spans and retry/fallback events. Use Loki for structured operation logs and correlate via trace ID and `X-Correlation-ID`. The correlation ID is a log/span field, never a metric dimension. Collector unavailability does not block application startup; exporter delivery remains best effort.
+
+## Design decisions, changes and remaining debt
+
+- Shared result/use-case contracts avoid mechanical HTTP/domain copies while keeping HTTP dependencies out of libraries. Public C# namespaces changed with the new project ownership; external JSON contracts did not.
+- The existing buffered pipeline, per-model circuit isolation, conservative unknown-cost reservation and explicit fallback behavior were retained. Streaming now participates in budgets, cost/token metrics and total timeouts; a stream that previously bypassed an exhausted budget is now rejected. This closes an accounting gap and is an intentional operational behavior change.
+- Token/cost and capacity-wait metrics now emit measurements; metric names stay unchanged. Safe correlation-header propagation was added. Application logs no longer attach provider exception objects or payloads.
+- v1/v2 meeting system prompt contents are shared unchanged; v3's internal file name is normalized. Prompt files still ship with build/publish output.
+- Storage and budget state remain process-local. Conversation history can grow in storage even though model context is bounded. Cache stampede prevention, job persistence and ledger retention were not added during this refactor.
+- Tool implementations retain their existing demonstration data; they are not live service integrations. Fresh tool execution does not make that fixture data a live production feed.
+- Generic chat's existing fallback opt-in and streaming's lack of automatic retries/fallback remain deliberate compatibility choices. Provider-specific SDK interfaces are public only inside the provider library; Application/Core never consume them.
+- The existing test SDK prints a `VSTEST_ARTIFACTS_DIRECTORY` advisory. Package upgrades solely to remove that advisory were deferred. No live AWS or end-to-end Grafana validation is implied by fake-provider tests.
+
+## Postman regression checklist
+
+Use the existing collection against `http://localhost:5000`; no collection file was present in this checkout. Live AI requests incur normal charges; run those manually only in your configured AWS environment.
+
+- [ ] Health returns 200 and chat retains all response fields; caller correlation IDs are echoed.
+- [ ] Blank/oversized input and invalid modes/prompt versions return the existing 400 envelopes.
+- [ ] Engineering Single/Chained/Parallel return 1/2/4 logical model calls and the expected stage order.
+- [ ] Meeting v1/v2 summaries and structured v3 extraction retain their formats; invalid structured output gets at most one repair.
+- [ ] Streaming emits delta/stop/usage/completed; disconnect releases capacity; partial output is never replayed.
+- [ ] Cached chat reports `cached=false` then `true`; interrupted answers are not cached.
+- [ ] Tools retrieve service/deployment/incident data, preserve IDs and stop at interaction limits.
+- [ ] Conversations retain preferences, resolve follow-up references, refresh operational tools, trim/summarize context, stay isolated and delete correctly.
+- [ ] Routing preview respects capabilities/strategy; routed chat honors enabled models and eligible fallback. Simulation routes remain Development-only.
+- [ ] Jobs submit, poll, complete/fail/cancel and expire; queue rejection retains 429 and Retry-After.
+- [ ] Rate, concurrency and budget rejection retain 429; retries/fallback produce one ledger record per physical attempt and no repeated tool execution.
+- [ ] Usage/pricing endpoints and existing Grafana dashboards show tokens/costs, retries, failures, capacity and correlated spans/logs without raw model content.

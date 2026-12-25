@@ -1,52 +1,8 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.Web">
-
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-  </PropertyGroup>
-
+<Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
-    <PackageReference Include="AWSSDK.BedrockRuntime" Version="4.*" />
-    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
-    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
-    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.22.0" />
-    <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.22.0" />
-    <PackageReference Include="OpenTelemetry.Instrumentation.Runtime" Version="1.22.0" />
-    <PackageReference Include="Polly" Version="8.9.1" />
-    <PackageReference Include="Polly.Core" Version="8.*" />
+    <ProjectReference Include="../EngineeringIntelligence.AI.Core/EngineeringIntelligence.AI.Core.csproj" />
+    <ProjectReference Include="../EngineeringIntelligence.AI.Bedrock/EngineeringIntelligence.AI.Bedrock.csproj" />
+    <ProjectReference Include="../EngineeringIntelligence.Application/EngineeringIntelligence.Application.csproj" />
+    <ProjectReference Include="../EngineeringIntelligence.Infrastructure/EngineeringIntelligence.Infrastructure.csproj" />
   </ItemGroup>
-
-  <ItemGroup>
-    <Folder Include="Prompts\MeetingSummary\v1\" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <None Update="Prompts/**/*.txt">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-    </None>
-  </ItemGroup>
-
-  <ItemGroup>
-    <None Update="Prompts\MeetingSummary\v1\system.txt">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </None>
-    <None Update="Prompts\MeetingSummary\v1\user.txt">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </None>
-    <None Update="Prompts\MeetingSummary\v2\system.txt">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </None>
-    <None Update="Prompts\MeetingSummary\v2\user.txt">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </None>
-    <None Update="Prompts\MeetingSummary\v3\system.txt">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </None>
-    <None Update="Prompts\MeetingSummary\v3\user.txt">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </None>
-  </ItemGroup>
-
 </Project>

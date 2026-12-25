@@ -1,6 +1,13 @@
 <Solution>
   <Folder Name="/src/">
-    <Project Path="EngineeringIntelligence.Tests/EngineeringIntelligence.Tests.csproj" />
+    <Project Path="src/EngineeringIntelligence.AI.Bedrock/EngineeringIntelligence.AI.Bedrock.csproj" />
+    <Project Path="src/EngineeringIntelligence.AI.Core/EngineeringIntelligence.AI.Core.csproj" />
     <Project Path="src/EngineeringIntelligence.Api/EngineeringIntelligence.Api.csproj" />
+    <Project Path="src/EngineeringIntelligence.Application/EngineeringIntelligence.Application.csproj" />
+    <Project Path="src/EngineeringIntelligence.Infrastructure/EngineeringIntelligence.Infrastructure.csproj" />
+    <Project Path="src/EngineeringIntelligence.Tests/EngineeringIntelligence.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EngineeringIntelligence.IntegrationTests/EngineeringIntelligence.IntegrationTests.csproj" />
   </Folder>
 </Solution>
