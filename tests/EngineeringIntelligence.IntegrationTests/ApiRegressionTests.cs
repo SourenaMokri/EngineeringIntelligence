@@ -6,6 +6,7 @@ using EngineeringIntelligence.AI.Core;
 using EngineeringIntelligence.Api;
 using EngineeringIntelligence.Application;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
@@ -52,6 +53,40 @@ public sealed class ApiRegressionTests
         using var content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
         var response = await client.PostAsync(route, content);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(0, factory.Model.Calls);
+    }
+
+    [Theory]
+    [InlineData("/api/ai/chat", "{}", "Prompt is required.")]
+    [InlineData("/api/ai/chat", "{\"prompt\":null}", "Prompt is required.")]
+    [InlineData("/api/engineering/analyse", "{}", "Transcript is required.")]
+    [InlineData("/api/meetings/summarise", "{}", "Meeting transcript is required.")]
+    [InlineData("/api/ai/chat/tools", "{}", "Message is required.")]
+    public async Task MissingFields_PreserveLegacyValidationEnvelope(string route, string body, string error)
+    {
+        await using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+        using var content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+        var response = await client.PostAsync(route, content);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(error, (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
+        Assert.Equal(0, factory.Model.Calls);
+    }
+
+    [Theory]
+    [InlineData("{", "application/json", 400)]
+    [InlineData("null", "application/json", 400)]
+    [InlineData("{\"prompt\":3}", "application/json", 400)]
+    [InlineData("hello", "text/plain", 415)]
+    [InlineData("{\"prompt\":\"hello\"}", "text/json", 415)]
+    public async Task BindingErrors_PreserveProductionStatusAndEmptyBody(string body, string mediaType, int status)
+    {
+        await using var factory = new ApiFactory { EnvironmentName = "Production" };
+        using var client = factory.CreateClient();
+        using var content = new StringContent(body, System.Text.Encoding.UTF8, mediaType);
+        var response = await client.PostAsync("/api/ai/chat", content);
+        Assert.Equal(status, (int)response.StatusCode);
+        Assert.Equal("", await response.Content.ReadAsStringAsync());
         Assert.Equal(0, factory.Model.Calls);
     }
 
@@ -128,9 +163,11 @@ public sealed class ApiRegressionTests
         using var factory = new ApiFactory();
         using var client = factory.CreateClient();
         var endpoints = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
-            .OfType<RouteEndpoint>().SelectMany(endpoint =>
+            .OfType<RouteEndpoint>()
+            .Where(endpoint => endpoint.Metadata.GetMetadata<ControllerActionDescriptor>() is not null)
+            .SelectMany(endpoint =>
                 endpoint.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods.Select(method =>
-                    $"{method} {endpoint.RoutePattern.RawText!.TrimEnd('/')}"))
+                    $"{method} /{endpoint.RoutePattern.RawText!.Trim('/')}"))
             .Order().ToArray();
         string[] expected =
         [
@@ -198,6 +235,7 @@ public sealed class ApiRegressionTests
         public FakeModel Model { get; } = new();
         public int RequestsPerMinute { get; init; } = 1000;
         public string EnvironmentName { get; init; } = "Development";
+        public Action<IServiceCollection>? ConfigureTestServices { get; init; }
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment(EnvironmentName);
@@ -212,11 +250,19 @@ public sealed class ApiRegressionTests
             {
                 services.RemoveAll<IModelInvoker>();
                 services.AddSingleton<IModelInvoker>(Model);
+                services.RemoveAll<IModelInvokerRegistry>();
+                services.AddSingleton<IModelInvokerRegistry>(new FakeRegistry(Model));
                 // Exporters are unnecessary for contract tests; the production host retains them.
                 services.RemoveAll<IHostedService>();
                 services.RemoveAll<ILoggerProvider>();
+                ConfigureTestServices?.Invoke(services);
             });
         }
+    }
+
+    private sealed class FakeRegistry(IModelInvoker model) : IModelInvokerRegistry
+    {
+        public IModelInvoker GetInvoker(string modelName) => model;
     }
 
     internal sealed class FakeModel : IModelInvoker
@@ -224,6 +270,8 @@ public sealed class ApiRegressionTests
         private int _calls;
         public int Calls => _calls;
         public Exception? Failure { get; set; }
+        public string Output { get; set; } = "answer";
+        public Func<CancellationToken, IAsyncEnumerable<ChatStreamEvent>>? Stream { get; set; }
         public Task<ModelResponse> InvokeAsync(ModelRequest request, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -232,7 +280,7 @@ public sealed class ApiRegressionTests
             return Task.FromResult(new ModelResponse(new ModelOutput(new ModelMessage
             {
                 Role = "assistant",
-                Content = [new ModelContent { Text = "answer" }]
+                Content = [new ModelContent { Text = Output }]
             }), new ModelUsage(1, 1, 2), "end_turn"));
         }
         public async IAsyncEnumerable<ChatStreamEvent> StreamAsync(ModelRequest request,
@@ -240,6 +288,12 @@ public sealed class ApiRegressionTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             Interlocked.Increment(ref _calls);
+            if (Stream is not null)
+            {
+                await foreach (var item in Stream(cancellationToken).WithCancellation(cancellationToken)) yield return item;
+                yield break;
+            }
+            if (Failure is not null) throw Failure;
             yield return new ChatStreamEvent("delta", "answer");
             await Task.Yield();
             yield return new ChatStreamEvent("stop", StopReason: "end_turn");
