@@ -12,7 +12,8 @@ public sealed class MeteredBedrockExecutor(
         ConverseRequest request,
         Func<CancellationToken, Task<ConverseResponse>> operation,
         bool simulated,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        CancellationToken callerCancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -39,7 +40,7 @@ public sealed class MeteredBedrockExecutor(
         }
         catch (Exception exception)
         {
-            attempt.Fail(exception, cancellationToken);
+            attempt.Fail(exception, callerCancellationToken);
             throw;
         }
     }

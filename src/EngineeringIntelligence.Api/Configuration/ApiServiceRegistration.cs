@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Threading.RateLimiting;
 using EngineeringIntelligence.AI.Core;
+using EngineeringIntelligence.Api.HealthChecks;
 using EngineeringIntelligence.Api.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Formatters;
@@ -61,7 +63,14 @@ public static class ApiServiceRegistration
         });
 
         services.AddExceptionHandler<AiExceptionHandler>();
-        services.AddProblemDetails();
+        services.AddProblemDetails(options =>
+        {
+            options.CustomizeProblemDetails = context =>
+                context.ProblemDetails.Extensions["traceId"] =
+                    Activity.Current?.TraceId.ToString() ?? context.HttpContext.TraceIdentifier;
+        });
+        services.AddHealthChecks()
+            .AddCheck<BedrockReadinessHealthCheck>("bedrock-configuration", tags: ["ready"]);
         services.AddControllers(options =>
         {
             // Existing handlers own field validation and its legacy JSON envelopes.

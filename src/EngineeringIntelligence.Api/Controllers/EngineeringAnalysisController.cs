@@ -15,12 +15,18 @@ public sealed class EngineeringAnalysisController(IEngineeringAnalysisWorkflow w
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status504GatewayTimeout)]
     [EnableRateLimiting("ai-api")]
     [ProducesResponseType<EngineeringAnalysisResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ApiError>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<EngineeringAnalysisResponse>> Analyse(
         [FromBody] EngineeringAnalysisRequest request, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.Transcript)) return BadRequest(new ApiError("Transcript is required."));
-        if (!Enum.IsDefined(request.Mode)) return BadRequest(new ApiError("Invalid analysis mode."));
+        var errors = EngineeringAnalysisValidator.Validate(request);
+        if (errors.Count > 0)
+        {
+            foreach (var (field, messages) in errors)
+                foreach (var message in messages)
+                    ModelState.AddModelError(field, message);
+            return ValidationProblem(ModelState);
+        }
         return Ok(await workflow.ExecuteAsync(request, cancellationToken));
     }
 }

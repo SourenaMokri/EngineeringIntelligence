@@ -29,10 +29,14 @@ public sealed class MeteredBedrockIntegrationTests : IDisposable
         using var activity = new Activity("retry-permit-test").Start();
         var availablePermitsDuringRetries = new List<long>();
         var logicalInvocations = 0L;
+        var physicalCalls = 0L;
+        var failures = 0L;
+        var inputTokens = 0L;
         using var listener = new MeterListener();
         listener.InstrumentPublished = (instrument, meterListener) =>
         {
-            if (instrument.Meter.Name == AiTelemetry.Name && instrument.Name is "ai.retries" or "ai.invocations")
+            if (instrument.Meter.Name == AiTelemetry.Name && instrument.Name is "ai.retries" or "ai.invocations"
+                or "ai.model.calls" or "ai.model.failures" or "ai.tokens.input")
                 meterListener.EnableMeasurementEvents(instrument);
         };
         listener.SetMeasurementEventCallback<long>((instrument, value, _, _) =>
@@ -40,6 +44,9 @@ public sealed class MeteredBedrockIntegrationTests : IDisposable
             if (Activity.Current?.TraceId == activity.TraceId)
             {
                 if (instrument.Name == "ai.invocations") logicalInvocations += value;
+                else if (instrument.Name == "ai.model.calls") physicalCalls += value;
+                else if (instrument.Name == "ai.model.failures") failures += value;
+                else if (instrument.Name == "ai.tokens.input") inputTokens += value;
                 else availablePermitsDuringRetries.Add(_limiter.GetStatistics()!.CurrentAvailablePermits);
             }
         });
@@ -52,6 +59,9 @@ public sealed class MeteredBedrockIntegrationTests : IDisposable
 
         Assert.Equal(3, bedrock.Calls.Count);
         Assert.Equal(1, logicalInvocations);
+        Assert.Equal(3, physicalCalls);
+        Assert.Equal(2, failures);
+        Assert.Equal(1, inputTokens);
         var summary = ledger.GetReport().Daily;
         Assert.Equal(3, summary.AttemptCount);
         Assert.Equal(2, summary.UnknownCount);
@@ -427,7 +437,7 @@ public sealed class MeteredBedrockIntegrationTests : IDisposable
         });
         var ledger = new AiUsageLedger(costs, new AiCostCalculator(costs));
         var executor = new MeteredBedrockExecutor(
-            new AiInvocationAccounting(ledger, new AiOperationObserver(NullLogger<AiOperationObserver>.Instance)), costs);
+            new AiInvocationAccounting(ledger, new AiOperationObserver(NullLogger<AiOperationObserver>.Instance), new AiMetrics()), costs);
         var registry = new ModelInvokerRegistry(new ModelCatalog(routing), bedrock,
             Options.Create(new AiResilienceOptions
             {
@@ -435,7 +445,7 @@ public sealed class MeteredBedrockIntegrationTests : IDisposable
                 FallbackModelId = "fallback"
             }), executor, _limiter, NullLoggerFactory.Instance,
             new StreamingModelExecutor(_limiter,
-                new AiInvocationAccounting(ledger, new AiOperationObserver(NullLogger<AiOperationObserver>.Instance)),
+                new AiInvocationAccounting(ledger, new AiOperationObserver(NullLogger<AiOperationObserver>.Instance), new AiMetrics()),
                 Options.Create(new AiResilienceOptions()), costs));
         return (registry, ledger, routing);
     }

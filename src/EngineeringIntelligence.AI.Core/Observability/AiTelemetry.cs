@@ -20,6 +20,10 @@ public static class AiTelemetry
     public static readonly Counter<long> Invocations =
         Meter.CreateCounter<long>("ai.invocations");
 
+    public static readonly Counter<long> ModelCalls = Meter.CreateCounter<long>("ai.model.calls");
+    public static readonly Counter<long> ModelFailures = Meter.CreateCounter<long>("ai.model.failures");
+    public static readonly Histogram<double> ModelLatency = Meter.CreateHistogram<double>("ai.model.latency", unit: "ms");
+
     public static void RecordInvocation(string modelId, bool streaming)
         => Invocations.Add(1, new TagList { { "model_id", modelId }, { "streaming", streaming } });
 

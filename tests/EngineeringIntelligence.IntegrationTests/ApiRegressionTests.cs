@@ -59,7 +59,6 @@ public sealed class ApiRegressionTests
     [Theory]
     [InlineData("/api/ai/chat", "{}", "Prompt is required.")]
     [InlineData("/api/ai/chat", "{\"prompt\":null}", "Prompt is required.")]
-    [InlineData("/api/engineering/analyse", "{}", "Transcript is required.")]
     [InlineData("/api/meetings/summarise", "{}", "Meeting transcript is required.")]
     [InlineData("/api/ai/chat/tools", "{}", "Message is required.")]
     public async Task MissingFields_PreserveLegacyValidationEnvelope(string route, string body, string error)

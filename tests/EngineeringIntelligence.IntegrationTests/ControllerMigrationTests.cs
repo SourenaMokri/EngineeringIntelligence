@@ -23,7 +23,8 @@ public sealed class ControllerMigrationTests
         using var factory = new ApiFactory();
         using var client = factory.CreateClient();
         var endpoints = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
-            .Where(x => !x.RoutePattern.RawText!.StartsWith("/openapi/", StringComparison.Ordinal)).ToArray();
+            .Where(x => !x.RoutePattern.RawText!.StartsWith("/openapi/", StringComparison.Ordinal)
+                && x.RoutePattern.RawText is not ("/health/live" or "/health/ready")).ToArray();
         Assert.Equal(28, endpoints.Length);
         using var scope = factory.Services.CreateScope();
         foreach (var endpoint in endpoints)
@@ -99,7 +100,8 @@ public sealed class ControllerMigrationTests
         await using var factory = new ApiFactory { EnvironmentName = "Production" };
         using var client = factory.CreateClient();
         var endpoints = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>().ToArray();
-        Assert.Equal(22, endpoints.Length);
+        Assert.Equal(22, endpoints.Count(x => x.Metadata.GetMetadata<ControllerActionDescriptor>() is not null));
+        Assert.Equal(24, endpoints.Length);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/openapi/v1.json")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/ai/routing/simulate-fallback", new { message = "hello" })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync("/api/ai/resilience/simulate/success", null)).StatusCode);

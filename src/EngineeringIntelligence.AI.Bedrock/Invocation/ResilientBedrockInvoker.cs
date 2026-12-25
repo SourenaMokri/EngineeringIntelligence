@@ -71,7 +71,8 @@ public sealed class ResilientBedrockInvoker
 
                     return await ExecuteAttemptAsync(
                         request,
-                        ct);
+                        ct,
+                        cancellationToken);
                 }
                 finally
                 {
@@ -81,7 +82,7 @@ public sealed class ResilientBedrockInvoker
         }
 
         return await _pipeline.ExecuteAsync(
-            ct => ExecuteAttemptAsync(request, ct),
+            ct => ExecuteAttemptAsync(request, ct, cancellationToken),
             cancellationToken,
             fallback,
             modelId: primaryModelId,
@@ -91,7 +92,8 @@ public sealed class ResilientBedrockInvoker
 
     private async Task<ConverseResponse> ExecuteAttemptAsync(
         ConverseRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        CancellationToken callerCancellationToken)
     {
         return await _meteredExecutor.ExecuteAsync(
             request,
@@ -101,6 +103,7 @@ public sealed class ResilientBedrockInvoker
                 catch (AmazonServiceException exception) { throw BedrockExceptionMapper.Map(exception); }
             },
             simulated: false,
-            cancellationToken: cancellationToken);
+            cancellationToken: cancellationToken,
+            callerCancellationToken: callerCancellationToken);
     }
 }

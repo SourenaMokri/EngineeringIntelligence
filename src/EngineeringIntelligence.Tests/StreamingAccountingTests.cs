@@ -131,6 +131,6 @@ public sealed class StreamingAccountingTests
                 InputPricePerMillion = 1, OutputPricePerMillion = 1 }]
         });
         var ledger = new AiUsageLedger(costs, new AiCostCalculator(costs));
-        return (costs, ledger, new AiInvocationAccounting(ledger, new AiOperationObserver(NullLogger<AiOperationObserver>.Instance)));
+        return (costs, ledger, new AiInvocationAccounting(ledger, new AiOperationObserver(NullLogger<AiOperationObserver>.Instance), new AiMetrics()));
     }
 }

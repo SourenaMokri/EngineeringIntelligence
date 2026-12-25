@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.Net;
 using EngineeringIntelligence.AI.Core;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using Polly.CircuitBreaker;
 using Polly.Timeout;
 using IExceptionHandler = Microsoft.AspNetCore.Diagnostics.IExceptionHandler;
@@ -11,11 +13,14 @@ namespace EngineeringIntelligence.Api.Services;
 public sealed class AiExceptionHandler : IExceptionHandler
 {
     private readonly ILogger<AiExceptionHandler> _logger;
+    private readonly IOptions<ProblemDetailsOptions> _problemDetailsOptions;
 
     public AiExceptionHandler(
-        ILogger<AiExceptionHandler> logger)
+        ILogger<AiExceptionHandler> logger,
+        IOptions<ProblemDetailsOptions> problemDetailsOptions)
     {
         _logger = logger;
+        _problemDetailsOptions = problemDetailsOptions;
     }
 
     public async ValueTask<bool> TryHandleAsync(
@@ -128,7 +133,7 @@ public sealed class AiExceptionHandler : IExceptionHandler
             "Status: {Status}, TraceId: {TraceId}",
             exception.GetType().Name,
             status,
-            context.TraceIdentifier);
+            Activity.Current?.TraceId.ToString() ?? context.TraceIdentifier);
 
         context.Response.StatusCode = status;
 
@@ -142,6 +147,11 @@ public sealed class AiExceptionHandler : IExceptionHandler
 
         problem.Extensions["traceId"] =
             context.TraceIdentifier;
+        _problemDetailsOptions.Value.CustomizeProblemDetails?.Invoke(new ProblemDetailsContext
+        {
+            HttpContext = context,
+            ProblemDetails = problem
+        });
 
         await context.Response.WriteAsJsonAsync(
             problem,
