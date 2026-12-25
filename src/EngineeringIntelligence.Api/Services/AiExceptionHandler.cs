@@ -1,9 +1,9 @@
-using Amazon.Runtime;
+using System.Net;
+using EngineeringIntelligence.AI.Core;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Polly.CircuitBreaker;
 using Polly.Timeout;
-using System.Net;
 using IExceptionHandler = Microsoft.AspNetCore.Diagnostics.IExceptionHandler;
 
 namespace EngineeringIntelligence.Api.Services;
@@ -34,6 +34,32 @@ public sealed class AiExceptionHandler : IExceptionHandler
             return true;
         }
 
+        if (exception is AiBudgetExceededException budget)
+        {
+            AiTelemetry.RecordBudgetRejection(budget.Simulated);
+            context.Response.StatusCode = 429;
+            await context.Response.WriteAsJsonAsync(new
+            {
+                error = "ai_budget_exceeded",
+                message = budget.Message,
+                period = budget.Period,
+                budgetUsd = budget.BudgetUsd,
+                remainingUsd = budget.RemainingUsd,
+                requestedCostUsd = budget.RequestedCostUsd
+            }, cancellationToken);
+            return true;
+        }
+        if (exception is AiCapacityExceededException)
+        {
+            context.Response.StatusCode = 429;
+            await context.Response.WriteAsJsonAsync(new
+            {
+                error = "ai_capacity_exceeded",
+                message = "The AI service is currently busy."
+            }, cancellationToken);
+            return true;
+        }
+
         var error = exception switch
         {
             BrokenCircuitException =>
@@ -56,31 +82,27 @@ public sealed class AiExceptionHandler : IExceptionHandler
                  "Simulated AI failure",
                  simulated.Message),
 
-            AmazonServiceException aws
-                when aws.ErrorCode == "ThrottlingException" =>
+            AiProviderException { Failure: AiProviderFailure.Throttled } =>
                 (429,
                  "AI request throttled",
                  "Please try again later."),
 
-            AmazonServiceException aws
-                when aws.ErrorCode == "ValidationException" =>
+            AiProviderException { Failure: AiProviderFailure.Validation } =>
                 (400,
                  "Invalid AI request",
                  "The model rejected the request."),
 
-            AmazonServiceException aws
-                when aws.StatusCode == HttpStatusCode.Forbidden =>
+            AiProviderException { Failure: AiProviderFailure.AccessDenied } =>
                 (502,
                  "AI configuration error",
                  "The application cannot access the model."),
 
-            AmazonServiceException aws
-                when AiFailureClassifier.IsTransient(aws) =>
+            AiProviderException { Failure: AiProviderFailure.Unavailable } =>
                 (503,
                  "AI service unavailable",
                  "Please try again later."),
 
-            AmazonServiceException =>
+            AiProviderException =>
                 (502,
                  "AI provider error",
                  "The model provider rejected the operation."),

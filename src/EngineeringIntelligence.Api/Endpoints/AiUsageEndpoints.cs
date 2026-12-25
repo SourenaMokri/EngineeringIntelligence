@@ -1,5 +1,4 @@
-using EngineeringIntelligence.Api.Configuration;
-using EngineeringIntelligence.Api.Services;
+using EngineeringIntelligence.AI.Core;
 using Microsoft.Extensions.Options;
 
 namespace EngineeringIntelligence.Api.Endpoints;

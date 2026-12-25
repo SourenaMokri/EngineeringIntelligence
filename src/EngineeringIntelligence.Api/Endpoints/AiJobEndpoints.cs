@@ -1,5 +1,5 @@
-using EngineeringIntelligence.Api.Contracts;
-using EngineeringIntelligence.Api.Services;
+using EngineeringIntelligence.AI.Core;
+using EngineeringIntelligence.Application;
 
 namespace EngineeringIntelligence.Api.Endpoints;
 
@@ -25,8 +25,7 @@ public static class AiJobEndpoints
 
     private static IResult SubmitJob(
         RoutedChatRequest request,
-        AiJobStore store,
-        AiJobQueue queue,
+        AiJobService jobs,
         HttpContext context)
     {
         if (string.IsNullOrWhiteSpace(request.Message))
@@ -45,11 +44,10 @@ public static class AiJobEndpoints
             });
         }
 
-        var job = store.Create(request);
+        var job = jobs.Submit(request);
 
-        if (!queue.TryEnqueue(job))
+        if (job is null)
         {
-            store.Remove(job.JobId);
 
             context.Response.Headers["Retry-After"] = "5";
 
@@ -78,7 +76,7 @@ public static class AiJobEndpoints
 
     private static IResult GetJob(
         Guid jobId,
-        AiJobStore store)
+        IAiJobStore store)
     {
         var job = store.Get(jobId);
 
@@ -95,7 +93,7 @@ public static class AiJobEndpoints
 
     private static IResult GetResult(
         Guid jobId,
-        AiJobStore store)
+        IAiJobStore store)
     {
         var job = store.Get(jobId);
 
@@ -144,7 +142,7 @@ public static class AiJobEndpoints
 
     private static async Task<IResult> CancelJob(
         Guid jobId,
-        AiJobStore store)
+        IAiJobStore store)
     {
         var job = store.Get(jobId);
 

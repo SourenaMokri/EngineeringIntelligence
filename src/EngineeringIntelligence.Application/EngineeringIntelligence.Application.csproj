@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../EngineeringIntelligence.AI.Core/EngineeringIntelligence.AI.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="Prompts/**/*.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
+</Project>
