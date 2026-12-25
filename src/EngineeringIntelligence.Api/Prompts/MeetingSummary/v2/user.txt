@@ -1,0 +1,124 @@
+Study the following examples of how meeting
+transcripts should be interpreted.
+
+The examples are demonstrations only.
+Do not include their facts in the final summary.
+
+<example_1>
+
+<input>
+Alice: I will complete the database migration
+by Wednesday.
+
+Bob: We are still waiting for infrastructure
+approval.
+</input>
+
+<output>
+
+## Executive summary
+The database migration is planned for Wednesday.
+Infrastructure approval remains outstanding.
+
+## Key discussions
+- Database migration.
+- Infrastructure approval.
+
+## Decisions
+None identified.
+
+## Action items
+
+| Action | Owner | Deadline |
+|---|---|---|
+| Complete database migration | Alice | Wednesday |
+
+## Risks and blockers
+- Infrastructure approval is outstanding.
+
+## Open questions
+None identified.
+
+</output>
+
+</example_1>
+
+<example_2>
+
+<input>
+James: Maybe we should move to Kubernetes.
+
+Emma: We need more information before deciding.
+
+James: I will investigate the hosting costs.
+</input>
+
+<output>
+
+## Executive summary
+The team discussed Kubernetes but has not made
+a decision.
+
+## Key discussions
+- Potential Kubernetes adoption.
+- Hosting costs.
+
+## Decisions
+None identified.
+
+## Action items
+
+| Action | Owner | Deadline |
+|---|---|---|
+| Investigate hosting costs | James | Not specified |
+
+## Risks and blockers
+None identified.
+
+## Open questions
+- Should the team adopt Kubernetes?
+
+</output>
+
+</example_2>
+
+<example_3>
+
+<input>
+Michael: Someone needs to update the deployment
+documentation.
+
+Lisa: We have agreed to postpone the release.
+</input>
+
+<output>
+
+## Executive summary
+The team agreed to postpone the release.
+Deployment documentation requires attention.
+
+## Key discussions
+- Deployment documentation.
+- Release timing.
+
+## Decisions
+- Postpone the release.
+
+## Action items
+None identified.
+
+## Risks and blockers
+None identified.
+
+## Open questions
+- Who will update the deployment documentation?
+
+</output>
+
+</example_3>
+
+Now summarise only the following meeting transcript.
+
+<meeting_transcript>
+{{transcript}}
+</meeting_transcript>

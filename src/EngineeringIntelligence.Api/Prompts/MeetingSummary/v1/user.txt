@@ -1,0 +1,6 @@
+Analyse the meeting transcript below and generate
+a meeting summary according to your instructions.
+
+<meeting_transcript>
+{{transcript}}
+</meeting_transcript>

@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="EngineeringIntelligence.Tests/EngineeringIntelligence.Tests.csproj" />
+    <Project Path="src/EngineeringIntelligence.Api/EngineeringIntelligence.Api.csproj" />
+  </Folder>
+</Solution>
