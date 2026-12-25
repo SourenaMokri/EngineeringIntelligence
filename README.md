@@ -1,12 +1,22 @@
 # Engineering Intelligence Platform
 
-A .NET 10 modular monolith for Applied AI Engineering Module 2, Sections 2.1–2.14. The ASP.NET Core Minimal API remains the only deployable application and runs on port **5000**. Amazon Nova Micro, the existing AWS credential chain, in-memory storage and the external Docker observability stack are retained.
+A .NET 10 modular monolith for Applied AI Engineering Module 2, Sections 2.1–2.14. The ASP.NET Core controller-based API remains the only deployable application and runs on port **5000**. Amazon Nova Micro, the existing AWS credential chain, in-memory storage and the external Docker observability stack are retained.
+
+## Controller-based HTTP layer
+
+The Minimal API mapping extensions were replaced by ten `[ApiController]` classes deriving from `ControllerBase`: `ChatController`, `ToolsController`, `ConversationController`, `EngineeringAnalysisController`, `MeetingsController`, `ModelsController`, `JobsController`, `UsageController`, `DiagnosticsController` and `HealthController`. They use constructor injection, explicit body/route/query binding, attribute routing and typed responses. All 28 existing method/route combinations remain registered in Development, with 22 in Production. Rate limiting stays on the same actions, and all middleware and application/provider/infrastructure abstractions are retained.
+
+`AddApi` registers `AddControllers`; `Program.cs` calls `MapControllers`. All nine obsolete `Endpoints/*Endpoints.cs` mapping files were removed. Development-only actions are excluded from MVC discovery with a small application-model convention, so they also disappear from production route metadata. SSE is written and flushed directly to the response and remains cancellable and unbuffered.
+
+MVC and HTTP JSON options share the string-enum configuration. A result filter preserves the fixed `application/json` content type for DTO responses regardless of Accept negotiation, while leaving ProblemDetails, raw schema content and SSE untouched. JSON request binding retains application/json and +json media types; text/json remains unsupported as before. Implicit non-nullable required validation is suppressed so that missing/null fields reach the existing explicit validation rules and preserve their `{ error }` envelopes. Automatic model-binding errors retain the Production empty 400 response; unsupported media types retain 415. A narrow optional-query binder preserves the original 400 for empty, whitespace-only or repeated `simulated`/`limit` values, instead of MVC's normal null/first-value conversion. MVC's automatic client-error wrapping is disabled, preserving explicit error and ProblemDetails bodies. Framework-generated Development binding diagnostics now come from MVC; application validation envelopes and Production binding status/body compatibility are regression-tested.
+
+The checkout previously had no Swagger/Scalar UI or OpenAPI generation. The migration adds only the built-in `Microsoft.AspNetCore.OpenApi` .NET 10 package and the Development-only `/openapi/v1.json` document. No UI package is required. Controller response attributes describe typed success/error results and the SSE `text/event-stream` event payload. Tests generate the document and check routes, request/response schemas, string enums and streaming metadata. This follows [ASP.NET Core's built-in OpenAPI support](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/openapi/aspnetcore-openapi?view=aspnetcore-10.0).
 
 ## Solution architecture
 
 ```text
 src/
-  EngineeringIntelligence.Api/             HTTP contracts, feature endpoints, middleware, composition
+  EngineeringIntelligence.Api/             HTTP contracts, feature controllers, middleware, composition
   EngineeringIntelligence.Application/     EngineeringAnalysis, Meetings, Conversations, Chat prompts, Jobs
   EngineeringIntelligence.AI.Core/          Chat, Invocation, Resilience, Routing, Conversations,
                                            StructuredOutput, Accounting, Observability, Configuration
@@ -87,7 +97,7 @@ Tools are bounded to five model calls and eight executions. Assistant tool-use m
 
 **Model provider:** implement Core's `IModelInvoker` using neutral `ModelRequest`, `ModelResponse` and stream events. Map SDK objects and errors inside the provider assembly. Reuse `AiResiliencePipeline`, `AiConcurrencyLimiter` and `AiInvocationAccounting`; keep SDK-level retries disabled when the shared pipeline owns retries. Implement `IModelInvokerRegistry` if routing is needed. Register the implementation at the API composition root. No workflow changes should be required.
 
-**AI workflow:** add a feature folder in Application, readable prompt definitions and a use case depending on `IChatService` or `IModelInvoker`. Pass cancellation through every asynchronous stage. Register it in `AddApplication`, add a thin endpoint in Api/Endpoints and test using a fake provider. Do not wrap a multi-step workflow in an automatic retry policy.
+**AI workflow:** add a feature folder in Application, readable prompt definitions and a use case depending on `IChatService` or `IModelInvoker`. Pass cancellation through every asynchronous stage. Register it in `AddApplication`, add a thin controller action in Api/Controllers and test using a fake provider. Do not wrap a multi-step workflow in an automatic retry policy.
 
 **Tool:** add its neutral description/schema in `EngineeringToolDefinitions`, implement its operational behavior in Infrastructure/Tools and add dispatch/argument validation in `EngineeringToolExecutor`. Maintain the same tool name across these locations, return a result for the originating tool-use ID and test invalid arguments, cancellation and bounded interaction. AWS-specific conversion remains unchanged.
 
@@ -121,7 +131,7 @@ Package versions are centralized. AWS is pinned to the already-resolved `4.1.100
 
 ## API inventory and compatibility
 
-JSON uses the existing web/camel-case serialization and string enum names. Validation limits, default modes, endpoint names, response fields and existing success/error status codes are retained. DTO definitions live with the consuming feature; anonymous legacy envelopes are visible in the endpoint handlers.
+JSON uses the existing web/camel-case serialization and string enum names. Validation limits, default modes, endpoint names, response fields and existing success/error status codes are retained. DTO definitions live with the consuming feature; HTTP-only envelopes are strongly typed in `Api/Contracts/HttpResponses.cs`.
 
 | Method and path | Request → response contract |
 |---|---|
@@ -154,7 +164,7 @@ JSON uses the existing web/camel-case serialization and string enum names. Valid
 | `POST /api/ai/resilience/simulate/{scenario}` * | → `AiSimulationResult` |
 | `GET /api/debug/meeting-schema` * | → JSON schema |
 
-\* Development-only routes, unchanged. There are 28 route/method combinations in Development and 22 in Production. No new authentication or OpenAPI endpoints were introduced; neither was implemented in the baseline.
+\* Development-only routes, unchanged. There are 28 route/method combinations in Development and 22 in Production. Authentication remains unchanged. The controller migration adds the Development-only framework documentation route `GET /openapi/v1.json`, separately from these 28 business routes.
 
 ## Testing
 
@@ -164,7 +174,7 @@ dotnet format EngineeringIntelligence.slnx --no-restore --verify-no-changes
 dotnet publish src/EngineeringIntelligence.Api -c Release -o artifacts/publish
 ```
 
-Validated results: solution build succeeded with **0 warnings and 0 errors**; **100 existing/unit/fake-SDK tests and 22 HTTP integration tests passed (122 total)**. Formatting verification and Release publishing succeeded. The final published Production host returned healthy on port 5000 with an unavailable OTLP collector, without invoking a model. The test runner emitted only the existing artifacts-directory advisory described below.
+Controller migration validation: solution build succeeded with **0 warnings and 0 errors**; **100 existing/unit/fake-SDK tests and 67 HTTP integration tests passed (167 total)**. Formatting verification and Release publishing succeeded. Published Development and Production hosts passed health, model catalog, query/header compatibility and OpenAPI availability checks with an unavailable collector and without model calls. Port 5000 already had a listener, which was left untouched; these smoke tests used temporary localhost ports. The application launch profile remains on port 5000. The test runner emitted only the existing artifacts-directory advisory described below.
 
 Tests use fake AI providers or an overridden AWS client with dummy credentials. They do not contact Bedrock, require real AWS credentials or incur model charges. Coverage includes workflow stage counts/concurrency/cancellation, provider/tool mapping, retry/fallback/capacity/budget accounting, streaming cancellation and non-replay, JSON validation, prompt escaping, conversation isolation/trimming, routing, DI, route inventory and HTTP contracts. HTTP tests omit background/exporter hosted services; worker behavior is covered separately in the existing fake-SDK tests.
 

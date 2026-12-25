@@ -1,7 +1,6 @@
 using EngineeringIntelligence.AI.Bedrock;
 using EngineeringIntelligence.AI.Core;
 using EngineeringIntelligence.Api;
-using EngineeringIntelligence.Api.Endpoints;
 using EngineeringIntelligence.Application;
 using EngineeringIntelligence.Infrastructure;
 
@@ -17,15 +16,8 @@ var app = builder.Build();
 app.UseExceptionHandler();
 app.UseCorrelation();
 app.UseRateLimiter();
-app.MapAiJobEndpoints();
-app.MapAiUsageEndpoints();
-app.MapEngineeringAnalysisEndpoints();
-app.MapDiagnosticsEndpoints();
-app.MapRoutingEndpoints();
-app.MapChatEndpoints();
-app.MapConversationsEndpoints();
-app.MapHealthEndpoints();
-app.MapMeetingsEndpoints();
+app.MapControllers();
+if (app.Environment.IsDevelopment()) app.MapOpenApi();
 app.Run();
 
 public partial class Program;
