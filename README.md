@@ -1,6 +1,48 @@
 # Engineering Intelligence Platform
 
-A .NET 10 modular monolith for Applied AI Engineering Module 2, Sections 2.1–2.14. The ASP.NET Core controller-based API remains the only deployable application and runs on port **5000**. Amazon Nova Micro, the existing AWS credential chain, in-memory storage and the external Docker observability stack are retained.
+A .NET 10 modular monolith for Applied AI Engineering Module 2, Sections 2.1–2.14, and Module 3, Section 3.1. The ASP.NET Core controller-based API remains the only deployable application and runs on port **5000**. Amazon Nova Micro, the existing AWS credential chain, in-memory storage and the external Docker observability stack are retained.
+
+## Module 3.1: Amazon Titan Text Embeddings V2
+
+**Endpoint:** `POST http://localhost:5000/v1/embeddings`
+
+In Postman, select POST, set `Content-Type: application/json`, choose Body > raw > JSON, and send:
+
+```json
+{
+  "text": "Database connection timeout"
+}
+```
+
+The response contains `modelId`, `dimensions`, `inputTokens`, `durationMs` and the complete generated `embedding` float array. It is not a placeholder or a cached vector. Configure AWS credentials/model access normally before manually invoking this endpoint; live requests incur normal Bedrock charges. Automated tests use fake clients only.
+
+The Bedrock section adds these settings while preserving the existing chat model, region, routing/fallback settings and other configuration:
+
+```json
+{
+  "Bedrock": {
+    "Region": "ap-southeast-2",
+    "ChatModel": "apac.amazon.nova-micro-v1:0",
+    "EmbeddingModel": "amazon.titan-embed-text-v2:0",
+    "EmbeddingDimensions": 1024,
+    "NormalizeEmbeddings": true
+  }
+}
+```
+
+Dimensions must be **256, 512 or 1024**, and an embedding model must be populated; the existing Options `ValidateOnStart` pattern validates both. Environment overrides such as `Bedrock__EmbeddingDimensions` work normally.
+
+`IEmbeddingService` and `EmbeddingResult` live in AI.Core. The scoped `TitanEmbeddingService` and internal `TitanEmbeddingResponse` live in AI.Bedrock. They reuse the singleton `IAmazonBedrockRuntime`, invoke **InvokeModelAsync** with `inputText`, `dimensions` and `normalize`, and dispose request/response streams. The existing generic resilience implementation provides bounded retries, timeout handling and a separate singleton embedding circuit, so chat's circuit and fallback selection remain unaffected. Each retry recreates its consumed request stream. Provider attempts share the existing concurrency limiter; HTTP requests use the existing `ai-api` rate-limit policy. There is no embedding fallback to a chat model.
+
+Input must be nonblank and at most **50,000 characters**. Output must be nonempty, match configured dimensions and contain only finite values. When normalization is enabled, magnitude is computed using double-precision accumulation and must be within **0.001 of 1**; disabling normalization skips only that magnitude check. Invalid provider JSON/vectors become provider-neutral `InvalidResponse` errors and the existing handler returns 502 ProblemDetails. AWS errors, rate/capacity limits, timeouts and cancellation retain existing classification conventions.
+
+The logical span is **`ai.embedding.generate`**, emitted through `AiOperationObserver`. It includes model ID (`gen_ai.request.model`), dimensions (`ai.embedding.dimensions`), known input tokens (`gen_ai.usage.input_tokens`), duration (`ai.embedding.duration_ms`), success (`ai.embedding.success`) and operation status (`ai.status`). Physical attempts reuse existing model metrics and spans. Known embedding input tokens are emitted once to the existing token meter; raw input text and embedding values are never logged or attached to traces. Titan pricing and budget reservations are not invented or added to the chat-only usage ledger; embedding cost/budget accounting is outside this section.
+
+Embedding comparison is available at `POST http://localhost:5000/api/embeddings/compare`, with `/v1/embeddings/compare` retained as an alias. Send `{"text1":"Database connection timeout","text2":"Unable to connect to the database"}`. Both fields are required and limited to 5,000 characters. The response contains `cosineSimilarity`, `cosineDistance` and `dimensions`. `EmbeddingComparisonService` generates two embeddings concurrently using the existing provider pipeline, propagates cancellation and calculates cosine similarity using the provider-neutral `VectorSimilarity` component. Distance is `1 - similarity`. Each comparison performs two embedding operations; no workflow-level retries are added. Generation is also available at `/api/embeddings`, while `/v1/embeddings` remains supported.
+
+`IVectorStore`, `VectorDocument` and `SemanticSearchResult` are provider-neutral contracts in AI.Core. Infrastructure registers `InMemoryVectorStore` as a singleton. It supports upsert by ID, document count and cosine search ordered by descending score then ordinal ID, with optional minimum score and top-K selection. Data exists only for the application lifetime. Application registers `ISemanticSearchService` / `SemanticSearchService` as scoped; indexing embeds title and content separated by a newline, and searching embeds the query before ranking stored vectors. Cancellation flows through embedding and storage operations. No external vector database or embedding cache is added.
+
+Index a document with `POST http://localhost:5000/api/semantic-search/documents` and JSON `{"id":"db-timeout","title":"Database issue","content":"Database connection timeout"}`. ID, title and content are required. Reusing an ID replaces its document. Search with `POST http://localhost:5000/api/semantic-search/search` and JSON `{"query":"connection failure","topK":3,"minimumScore":0.5}`. Query is required; topK defaults to 3 and must be 1–100; minimumScore is optional and must be -1–1. The response includes query, totalDocuments, resultCount and results containing id, title, content and score. Both endpoints reuse the existing HTTP rate-limit policy and global provider error handling.
 
 ## Operational probes, correlation and validation
 
@@ -10,11 +52,11 @@ A .NET 10 modular monolith for Applied AI Engineering Module 2, Sections 2.1–2
 - `RequestCorrelationMiddleware` accepts the existing bounded, safe caller correlation ID; otherwise it uses the current trace ID, then the request identifier. It sets `X-Correlation-ID` through `OnStarting`, retains the logging scope across exception handling and tags the activity. ProblemDetails use the distributed trace ID independently of an optional caller-provided correlation ID.
 - `AddProblemDetails` trace customization is shared by MVC and the AI exception handler. Status-code pages are enabled outside `/api`, `/health` and `/openapi` in compatibility mode, preserving existing empty API binding/404 responses. Explicit legacy budget/capacity envelopes are unchanged.
 - Engineering analysis validation now intentionally returns HTTP 400 ValidationProblemDetails with field-level `errors` and `traceId`, rather than its former single `{ error }` envelope. A transcript is required, the maximum is 50,000 characters, and mode must be defined. Validation runs before the workflow and returns all detected errors together.
-- Singleton `AiMetrics` reuses the existing meter and records `ai.model.calls`, `ai.model.failures` and `ai.model.latency` (milliseconds) once per physical attempt, including retries/fallback. Caller cancellations count as attempts but not model failures. Token/cost emission remains exclusively in the usage ledger; metrics are not recorded again in controllers or logical chat completions.
+- Singleton `AiMetrics` reuses the existing meter and records `ai.model.calls`, `ai.model.failures` and `ai.model.latency` (milliseconds) once per physical attempt, including retries/fallback. Caller cancellations count as attempts but not model failures. Chat token/cost emission remains in the usage ledger. Embeddings report known input tokens through the existing telemetry meter without a second ledger emission; metrics are not recorded again in controllers or logical chat completions.
 
 ## Controller-based HTTP layer
 
-The Minimal API mapping extensions were replaced by ten `[ApiController]` classes deriving from `ControllerBase`: `ChatController`, `ToolsController`, `ConversationController`, `EngineeringAnalysisController`, `MeetingsController`, `ModelsController`, `JobsController`, `UsageController`, `DiagnosticsController` and `HealthController`. They use constructor injection, explicit body/route/query binding, attribute routing and typed responses. All 28 existing method/route combinations remain registered in Development, with 22 in Production. Rate limiting stays on the same actions, and all middleware and application/provider/infrastructure abstractions are retained.
+The Minimal API mapping extensions were replaced by ten `[ApiController]` classes deriving from `ControllerBase`: `ChatController`, `ToolsController`, `ConversationController`, `EngineeringAnalysisController`, `MeetingsController`, `ModelsController`, `JobsController`, `UsageController`, `DiagnosticsController` and `HealthController`. Section 3.1 adds `EmbeddingsController`. They use constructor injection, explicit body/route/query binding, attribute routing and typed responses. All 28 Module 2 method/route combinations remain registered in Development, with 22 in Production; embeddings adds one controller route in both environments. Rate limiting stays on the same actions, and all middleware and application/provider/infrastructure abstractions are retained.
 
 `AddApi` registers `AddControllers`; `Program.cs` calls `MapControllers`. All nine obsolete `Endpoints/*Endpoints.cs` mapping files were removed. Development-only actions are excluded from MVC discovery with a small application-model convention, so they also disappear from production route metadata. SSE is written and flushed directly to the response and remains cancellable and unbuffered.
 
@@ -111,7 +153,7 @@ Tools are bounded to five model calls and eight executions. Assistant tool-use m
 
 **Tool:** add its neutral description/schema in `EngineeringToolDefinitions`, implement its operational behavior in Infrastructure/Tools and add dispatch/argument validation in `EngineeringToolExecutor`. Maintain the same tool name across these locations, return a result for the originating tool-use ID and test invalid arguments, cancellation and bounded interaction. AWS-specific conversion remains unchanged.
 
-Project boundaries allow later embedding, retrieval or evaluation abstractions to be added without coupling application use cases to AWS. Those capabilities are not implemented here.
+Provider-neutral embeddings, cosine comparison, in-memory vector storage and semantic-search indexing/query endpoints are implemented. External vector persistence and evaluation capabilities remain unimplemented.
 
 ## Configuration and local startup
 
@@ -147,6 +189,11 @@ JSON uses the existing web/camel-case serialization and string enum names. Valid
 |---|---|
 | `GET /health` | → `{ status }` |
 | `POST /api/ai/chat` | `{ prompt }` → `ChatResponse` (response, modelId, token counts, latencyMs, stopReason) |
+| `POST /v1/embeddings` | `{ text }` → `EmbeddingResponse` (modelId, dimensions, inputTokens, durationMs, embedding) |
+| `POST /api/embeddings` | Generation alias with the same contract as `/v1/embeddings` |
+| `POST /api/embeddings/compare`, `POST /v1/embeddings/compare` | `{ text1, text2 }` → `{ cosineSimilarity, cosineDistance, dimensions }` |
+| `POST /api/semantic-search/documents` | `{ id, title, content }` → `{ id, title, indexed }` |
+| `POST /api/semantic-search/search` | `{ query, topK?, minimumScore? }` → `SemanticSearchResponse` |
 | `POST /api/ai/chat/stream` | `{ prompt }` → SSE `ChatStreamEvent`: delta, stop, usage, completed/error |
 | `POST /api/ai/chat/cached` | `{ prompt }` → `{ response, cached }` |
 | `POST /api/ai/chat/tools` | `{ message }` → `ToolChatResponse` with tool execution results and token counts |
@@ -174,7 +221,7 @@ JSON uses the existing web/camel-case serialization and string enum names. Valid
 | `POST /api/ai/resilience/simulate/{scenario}` * | → `AiSimulationResult` |
 | `GET /api/debug/meeting-schema` * | → JSON schema |
 
-\* Development-only routes, unchanged. There are 28 controller route/method combinations in Development and 22 in Production, plus the two framework health-probe routes in both environments. Authentication remains unchanged. The controller migration adds the Development-only framework documentation route `GET /openapi/v1.json`, separately from these 28 business routes.
+\* Development-only routes, unchanged. There are 34 controller route/method combinations in Development and 28 in Production, plus the two framework health-probe routes in both environments. Authentication remains unchanged. The controller migration adds the Development-only framework documentation route `GET /openapi/v1.json`, separately from the controller routes.
 
 ## Testing
 
@@ -184,7 +231,7 @@ dotnet format EngineeringIntelligence.slnx --no-restore --verify-no-changes
 dotnet publish src/EngineeringIntelligence.Api -c Release -o artifacts/publish
 ```
 
-Current validation: solution build succeeded with **0 warnings and 0 errors**; **116 unit/fake-SDK tests and 78 HTTP integration tests passed (194 total)**. Coverage includes the new probes, trace-aware errors, correlation propagation, physical-attempt metrics without duplicate usage, and field-based engineering validation. Tests do not invoke real model services. The existing test-runner artifacts-directory advisory is unchanged. Previous published smoke checks used temporary ports because port 5000 already had a listener; the launch profile remains on port 5000.
+Current validation: **188 unit/fake-SDK tests and 112 HTTP integration tests passed (300 total)**. Coverage includes Titan payload mapping, startup options, vector validation and normalization, cancellation, provider exceptions, retry accounting, shared concurrency, scoped dependency injection, safe telemetry, generation/comparison HTTP contracts, cosine calculations, vector upserts/ranking/thresholds, semantic indexing/search contracts and validation, worker shutdown, rate limiting and OpenAPI, alongside the Module 2 regression suite. Tests do not invoke real model services. The existing test-runner artifacts-directory advisory is unchanged. The launch profile remains on port 5000.
 
 Tests use fake AI providers or an overridden AWS client with dummy credentials. They do not contact Bedrock, require real AWS credentials or incur model charges. Coverage includes workflow stage counts/concurrency/cancellation, provider/tool mapping, retry/fallback/capacity/budget accounting, streaming cancellation and non-replay, JSON validation, prompt escaping, conversation isolation/trimming, routing, DI, route inventory and HTTP contracts. HTTP tests omit background/exporter hosted services; worker behavior is covered separately in the existing fake-SDK tests.
 

@@ -12,6 +12,7 @@ public static class ServiceRegistration
     {
         services.AddMemoryCache();
         services.AddSingleton<IConversationStore, InMemoryConversationStore>();
+        services.AddSingleton<IVectorStore, InMemoryVectorStore>();
         services.AddSingleton<IPromptProvider, FilePromptProvider>();
         services.AddScoped<IChatCacheService, ChatCacheService>();
         services.AddSingleton<EngineeringTools>();

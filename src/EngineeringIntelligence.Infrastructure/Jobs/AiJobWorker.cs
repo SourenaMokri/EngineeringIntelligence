@@ -24,7 +24,14 @@ public sealed class AiJobWorker(
             .Select(workerId =>
                 ProcessJobsAsync(workerId, stoppingToken));
 
-        await Task.WhenAll(workers);
+        try
+        {
+            await Task.WhenAll(workers);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // An idle queue read is cancelled when the host shuts down.
+        }
     }
 
     private async Task ProcessJobsAsync(

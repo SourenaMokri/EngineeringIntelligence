@@ -113,7 +113,7 @@ public sealed class MeteredBedrockIntegrationTests : IDisposable
         var service = new RoutedChatService(
             new ModelRouter(new ModelCatalog(routing), new RequestClassifier()),
             registry, routing,
-            new AiOperationObserver(NullLogger<AiOperationObserver>.Instance),
+            new AiOperationObserver(NullLogger<AiOperationObserver>.Instance, new AiMetrics()),
             NullLogger<RoutedChatService>.Instance);
 
         await Assert.ThrowsAsync<AiBudgetExceededException>(() => service.ChatAsync(
@@ -141,7 +141,7 @@ public sealed class MeteredBedrockIntegrationTests : IDisposable
         services.AddSingleton<RequestClassifier>();
         services.AddSingleton<ModelRouter>();
         services.AddSingleton<IModelInvokerRegistry>(registry);
-        services.AddSingleton(new AiOperationObserver(NullLogger<AiOperationObserver>.Instance));
+        services.AddSingleton(new AiOperationObserver(NullLogger<AiOperationObserver>.Instance, new AiMetrics()));
         services.AddSingleton<Microsoft.Extensions.Logging.ILogger<RoutedChatService>>(
             NullLogger<RoutedChatService>.Instance);
         services.AddScoped<RoutedChatService>();
@@ -247,7 +247,7 @@ public sealed class MeteredBedrockIntegrationTests : IDisposable
                 var service = new RoutedChatService(
                     new ModelRouter(new ModelCatalog(routing), new RequestClassifier()),
                     registry, routing,
-                    new AiOperationObserver(NullLogger<AiOperationObserver>.Instance),
+                    new AiOperationObserver(NullLogger<AiOperationObserver>.Instance, new AiMetrics()),
                     NullLogger<RoutedChatService>.Instance);
                 await Assert.ThrowsAsync<AiCapacityExceededException>(() => service.ChatAsync(
                     new RoutedChatRequest { Message = "Hello", AllowFallback = true },
@@ -283,7 +283,7 @@ public sealed class MeteredBedrockIntegrationTests : IDisposable
             throw new InvalidOperationException("unreachable");
         };
         var (registry, _, _) = CreateServices(bedrock);
-        var observer = new AiOperationObserver(NullLogger<AiOperationObserver>.Instance);
+        var observer = new AiOperationObserver(NullLogger<AiOperationObserver>.Instance, new AiMetrics());
         var chat = new ChatService(
             registry.GetInvoker("primary"),
             Options.Create(new ChatModelOptions { ChatModel = "primary" }),
@@ -330,7 +330,7 @@ public sealed class MeteredBedrockIntegrationTests : IDisposable
         services.AddSingleton<RequestClassifier>();
         services.AddSingleton<ModelRouter>();
         services.AddSingleton<IModelInvokerRegistry>(registry);
-        services.AddSingleton(new AiOperationObserver(NullLogger<AiOperationObserver>.Instance));
+        services.AddSingleton(new AiOperationObserver(NullLogger<AiOperationObserver>.Instance, new AiMetrics()));
         services.AddSingleton<ILogger<RoutedChatService>>(NullLogger<RoutedChatService>.Instance);
         services.AddScoped<RoutedChatService>();
         await using var provider = services.BuildServiceProvider();
@@ -437,7 +437,7 @@ public sealed class MeteredBedrockIntegrationTests : IDisposable
         });
         var ledger = new AiUsageLedger(costs, new AiCostCalculator(costs));
         var executor = new MeteredBedrockExecutor(
-            new AiInvocationAccounting(ledger, new AiOperationObserver(NullLogger<AiOperationObserver>.Instance), new AiMetrics()), costs);
+            new AiInvocationAccounting(ledger, new AiOperationObserver(NullLogger<AiOperationObserver>.Instance, new AiMetrics())), costs);
         var registry = new ModelInvokerRegistry(new ModelCatalog(routing), bedrock,
             Options.Create(new AiResilienceOptions
             {
@@ -445,7 +445,7 @@ public sealed class MeteredBedrockIntegrationTests : IDisposable
                 FallbackModelId = "fallback"
             }), executor, _limiter, NullLoggerFactory.Instance,
             new StreamingModelExecutor(_limiter,
-                new AiInvocationAccounting(ledger, new AiOperationObserver(NullLogger<AiOperationObserver>.Instance), new AiMetrics()),
+                new AiInvocationAccounting(ledger, new AiOperationObserver(NullLogger<AiOperationObserver>.Instance, new AiMetrics())),
                 Options.Create(new AiResilienceOptions()), costs));
         return (registry, ledger, routing);
     }

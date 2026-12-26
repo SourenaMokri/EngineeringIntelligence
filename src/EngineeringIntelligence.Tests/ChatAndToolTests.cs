@@ -70,7 +70,7 @@ public sealed class ChatAndToolTests
         Options.Create(new ChatModelOptions { ChatModel = "model" }), CreateExecutor(), new ChatToolConfiguration(EngineeringToolDefinitions.Create(), OperationsChatPrompts.SystemPrompt), NullLogger<ChatService>.Instance);
 
     private static EngineeringToolExecutor CreateExecutor() => new(new EngineeringTools(),
-        new AiOperationObserver(NullLogger<AiOperationObserver>.Instance), NullLogger<EngineeringToolExecutor>.Instance);
+        new AiOperationObserver(NullLogger<AiOperationObserver>.Instance, new AiMetrics()), NullLogger<EngineeringToolExecutor>.Instance);
 
     internal sealed class FakeModel : IModelInvoker
     {

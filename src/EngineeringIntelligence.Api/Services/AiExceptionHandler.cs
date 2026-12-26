@@ -107,6 +107,11 @@ public sealed class AiExceptionHandler : IExceptionHandler
                  "AI service unavailable",
                  "Please try again later."),
 
+            AiProviderException { Failure: AiProviderFailure.InvalidResponse } =>
+                (502,
+                 "Invalid AI provider response",
+                 "The model provider returned an invalid response."),
+
             AiProviderException =>
                 (502,
                  "AI provider error",

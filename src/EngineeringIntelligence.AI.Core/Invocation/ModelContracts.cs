@@ -57,7 +57,7 @@ public sealed class ChatModelOptions
     public string ChatModel { get; set; } = "";
 }
 
-public enum AiProviderFailure { Throttled, Validation, AccessDenied, Unavailable, Rejected }
+public enum AiProviderFailure { Throttled, Validation, AccessDenied, Unavailable, Rejected, InvalidResponse }
 
 public sealed class AiProviderException(AiProviderFailure failure, Exception innerException)
     : Exception("The AI provider could not complete the operation.", innerException)
