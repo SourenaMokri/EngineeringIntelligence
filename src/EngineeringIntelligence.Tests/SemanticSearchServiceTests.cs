@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using EngineeringIntelligence.AI.Core;
 using EngineeringIntelligence.Application;
 using EngineeringIntelligence.Infrastructure;
@@ -7,6 +8,37 @@ namespace EngineeringIntelligence.Tests;
 
 public sealed class SemanticSearchServiceTests
 {
+    [Fact]
+    public async Task Filters_AreNotEmbeddedAndTelemetryContainsCountsAndDurationOnly()
+    {
+        var activities = new List<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == AiTelemetry.Name,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+            ActivityStopped = activity => { if (activity.OperationName == "ai.semantic.search") activities.Add(activity); }
+        };
+        ActivitySource.AddActivityListener(listener);
+        var store = new InMemoryVectorStore(new TestTenantContext());
+        await store.UpsertAsync(new VectorDocument("id", "", "", [1, 0], "tenant-a",
+            new DocumentMetadata(Department: "private", Tags: ["secret"])), CancellationToken.None);
+        var calls = 0;
+        var provider = new FakeEmbeddingService((text, _) =>
+        {
+            Assert.Equal("query", text);
+            calls++;
+            return Task.FromResult(new EmbeddingResult("fake", [1, 0], 1, 1));
+        });
+        var response = await CreateService(provider, store).SearchAsync(new SemanticSearchRequest("query", Filters: new MetadataFilter(Department: "private", Tags: ["secret"])), CancellationToken.None);
+        Assert.Equal(1, calls);
+        Assert.Equal(1, response.ResultCount);
+        var activity = Assert.Single(activities);
+        Assert.Equal(2, activity.GetTagItem("vector.filters.count"));
+        Assert.Equal(true, activity.GetTagItem("vector.filters.applied"));
+        Assert.IsType<double>(activity.GetTagItem("ai.embedding.duration_ms"));
+        Assert.DoesNotContain(activity.TagObjects, tag => tag.Value?.ToString() is "private" or "secret" or "query");
+    }
+
     [Fact]
     public async Task IndexAndSearch_EmbedCorrectTextAndPreserveDocumentMetadata()
     {
@@ -18,7 +50,7 @@ public sealed class SemanticSearchServiceTests
             texts.Add(text);
             return Task.FromResult(new EmbeddingResult("fake", [1, 0], 1, 1));
         });
-        var store = new InMemoryVectorStore();
+        var store = new InMemoryVectorStore(new TestTenantContext());
         var service = CreateService(provider, store);
         await service.IndexAsync(new IndexDocumentRequest("id", "Title", "Content"), cancellation.Token);
         var response = await service.SearchAsync(new SemanticSearchRequest("query"), cancellation.Token);
@@ -28,15 +60,15 @@ public sealed class SemanticSearchServiceTests
         Assert.Equal(1, response.TotalDocuments);
         Assert.Equal(1, response.ResultCount);
         var result = Assert.Single(response.Results);
-        Assert.Equal(new SemanticSearchResult("id", "Title", "Content", 1), result);
+        Assert.Equal(new SemanticSearchResult("id", "Title", "Content", 1, new DocumentMetadata()), result);
     }
 
     [Fact]
     public async Task Search_AppliesTopKAndThresholdAndReportsUnfilteredDocumentCount()
     {
-        var store = new InMemoryVectorStore();
-        await store.UpsertAsync(new VectorDocument("best", "", "", [1, 0]), CancellationToken.None);
-        await store.UpsertAsync(new VectorDocument("other", "", "", [0, 1]), CancellationToken.None);
+        var store = new InMemoryVectorStore(new TestTenantContext());
+        await store.UpsertAsync(new VectorDocument("best", "", "", [1, 0], "tenant-a"), CancellationToken.None);
+        await store.UpsertAsync(new VectorDocument("other", "", "", [0, 1], "tenant-a"), CancellationToken.None);
         var provider = new FakeEmbeddingService((_, _) => Task.FromResult(new EmbeddingResult("fake", [1, 0], 1, 1)));
 
         var response = await CreateService(provider, store).SearchAsync(new SemanticSearchRequest("query", 1, 0.5), CancellationToken.None);
@@ -49,7 +81,7 @@ public sealed class SemanticSearchServiceTests
     [Fact]
     public async Task ProviderFailure_PropagatesWithoutIndexingOrWorkflowRetries()
     {
-        var store = new InMemoryVectorStore();
+        var store = new InMemoryVectorStore(new TestTenantContext());
         var failure = new AiProviderException(AiProviderFailure.Unavailable, new InvalidOperationException());
         var calls = 0;
         var provider = new FakeEmbeddingService((_, _) =>
@@ -70,12 +102,12 @@ public sealed class SemanticSearchServiceTests
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         var provider = new FakeEmbeddingService((_, token) => Task.FromCanceled<EmbeddingResult>(token));
-        var service = CreateService(provider, new InMemoryVectorStore());
+        var service = CreateService(provider, new InMemoryVectorStore(new TestTenantContext()));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.IndexAsync(new IndexDocumentRequest("id", "title", "content"), cancellation.Token));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.SearchAsync(new SemanticSearchRequest("query"), cancellation.Token));
     }
 
-    private static SemanticSearchService CreateService(IEmbeddingService provider, IVectorStore store) => new(provider, store, NullLogger<SemanticSearchService>.Instance);
+    private static SemanticSearchService CreateService(IEmbeddingService provider, IVectorStore store) => new(provider, store, new TestTenantContext(), NullLogger<SemanticSearchService>.Instance);
     private sealed class FakeEmbeddingService(Func<string, CancellationToken, Task<EmbeddingResult>> embed) : IEmbeddingService
     {
         public Task<EmbeddingResult> EmbedAsync(string text, CancellationToken cancellationToken = default) => embed(text, cancellationToken);

@@ -1,6 +1,119 @@
 # Engineering Intelligence Platform
 
-A .NET 10 modular monolith for Applied AI Engineering Module 2, Sections 2.1–2.14, and Module 3, Section 3.1. The ASP.NET Core controller-based API remains the only deployable application and runs on port **5000**. Amazon Nova Micro, the existing AWS credential chain, in-memory storage and the external Docker observability stack are retained.
+A .NET 10 modular monolith for Applied AI Engineering Module 2, Sections 2.1–2.14, and Module 3 embeddings and semantic search. The ASP.NET Core controller-based API remains the only deployable application and runs on port **5000**. Amazon Nova Micro, the existing AWS credential chain, in-memory conversation/job storage and the external Docker observability stack are retained. Vector documents use PostgreSQL with pgvector.
+
+## Module 3.6: Metadata filtering and tenant-scoped search
+
+Document ingestion optionally accepts `metadata`; semantic search optionally accepts
+`filters`. Separate provider-neutral DocumentMetadata/MetadataFilter contracts support
+department, environment, category, documentType, technology, severity and tags. Search
+results add metadata while older request bodies remain valid. Null fields and empty
+tag lists are unrestricted; multiple fields use AND and every requested tag must be
+present. Values are exact/case-sensitive, nonblank and limited to 100 characters,
+with at most 20 tags. Unsupported properties, malformed values and body tenantId
+fields return 400 before a model call. Filters are never embedded.
+
+Migration `004-vector-document-metadata.up.sql` adds tenant_id and JSONB metadata,
+backfills development rows to tenant-a, removes the temporary tenant default and
+adds the JSON-object constraint plus tenant B-tree/metadata GIN indexes. Existing
+documents, embedding values and HNSW indexes remain. The current database's pgvector
+1.0.0 supports the required iterative scans (minimum supported version 0.8.0).
+
+`DevelopmentTenantContext` reads `Lab:TenantId=tenant-a` from Development configuration.
+It refuses to resolve a lab tenant outside Development. Production requires a trusted
+authenticated ITenantContext implementation; there is no body/header tenant override
+or development fallback. Vector stores resolve this context on every operation.
+Searches/counts are tenant-scoped and upserts cannot overwrite another tenant's globally
+unique ID (409). No delete operation is introduced. PostgresVectorStore/ITenantContext
+are scoped; the shared NpgsqlDataSource remains singleton.
+
+VectorSearch adds `HnswIterativeScan="strict_order"`; allowed modes are strict_order
+and off. Both iterative_scan and ef_search are transaction-local and tested against
+pool reuse after commit/rollback. Existing vector metrics keep their names and add
+only a boolean filters_applied label to request/duration series. DB spans/logs record
+numeric filter count/topK/result count/duration; `ai.semantic.search` spans record
+embedding generation duration separately. No metadata values or tenant IDs are
+added to telemetry. The query remains parameterized cosine-distance ordering with
+tenant and JSONB containment predicates.
+
+See [database/migrations/README.md](database/migrations/README.md) for migration order,
+guarded rollback, configuration, Postman bodies, contract semantics and verification.
+The local migration was applied and all six documents/embedding values and HNSW index
+were verified unchanged. Restart the API after deploying the code/migration.
+
+## Module 3.5: HNSW indexing and vector search performance
+
+Infrastructure now performs each vector database search on one pooled connection and
+transaction. It applies `set_config('hnsw.ef_search', @efSearch, true)` with
+`efSearch = max(HnswEfSearch, topK)`, orders by cosine distance ascending and closes
+the reader before commit. Transaction-local configuration cannot leak into the next
+pooled request. Optional minimum similarity filtering and all request/response shapes
+are retained; equal-score tie order is unspecified for approximate search.
+
+```json
+"VectorSearch": {
+  "HnswEfSearch": 40,
+  "MaxTopK": 50
+}
+```
+
+Both settings are startup-validated in the range 1–1000, keeping the effective value
+within the supported ef_search configuration range. The default HTTP top-K limit is
+now **50**, checked before embedding generation; set `VectorSearch:MaxTopK` to 100 to
+retain the prior limit. Environment overrides use `VectorSearch__HnswEfSearch` and
+`VectorSearch__MaxTopK`. Routes, JSON names, optional score filtering and cancellation
+remain unchanged. With approximate indexing, filtering may return fewer than topK
+rows, and recall depends on the data and ef_search.
+
+The manual migration, rollback, complete benchmark sequence, EXPLAIN guidance,
+executed local results and opt-in database test instructions are in
+[database/benchmarks/README.md](database/benchmarks/README.md). The migration adds the
+HNSW cosine index with m=16 and ef_construction=64; it does not change documents or
+regenerate embeddings. Benchmarks are never run on startup. Application/AI.Core
+interfaces and the shared Npgsql data source remain unchanged.
+
+The dedicated `ai.vector.search` activity and these instruments reuse the existing
+`EngineeringIntelligence.AI` activity source/meter and OTLP exporter at localhost:4318:
+
+| Instrument | Kind | Meaning |
+|---|---|---|
+| `ai.vector.search.duration` | Histogram, seconds | Database search, including connection checkout and transaction; excludes Bedrock generation |
+| `ai.vector.search.requests` | Counter | Completed search attempts, tagged only by success/error/cancelled status |
+| `ai.vector.search.results` | Histogram | Returned row count for successful searches, including zero |
+| `ai.vector.search.errors` | Counter | Failed database searches; caller cancellation is excluded |
+| `ai.vector.search.top_score` | Histogram | First result's similarity; omitted for empty results |
+
+Logs include topK, effective ef_search, row count, duration and safe exception type.
+No vector, raw query, document content or credential is logged. Request trace/correlation
+middleware is retained. Numeric topK/ef_search values are span fields, not metric labels.
+The database span does not claim which index PostgreSQL used; verify that with EXPLAIN.
+
+In Grafana Explore, select the existing Prometheus source and discover metric names
+with `{__name__=~".*ai_vector_search.*"}` after issuing a search. Standard OTLP-to-
+Prometheus naming typically yields `ai_vector_search_requests_total`,
+`ai_vector_search_errors_total`, `ai_vector_search_duration_seconds_bucket` and the
+histogram `_sum`/`_count` series for results and top_score. Confirm the actual names in
+your collector setup. Useful example queries are:
+
+```promql
+sum(rate(ai_vector_search_requests_total[5m]))
+sum(rate(ai_vector_search_errors_total[5m]))
+histogram_quantile(0.95, sum by (le) (rate(ai_vector_search_duration_seconds_bucket[5m])))
+sum(rate(ai_vector_search_results_sum[5m])) / sum(rate(ai_vector_search_results_count[5m]))
+```
+
+Use Tempo to find `ai.vector.search` spans within semantic-search request traces and
+Loki to inspect the correlated structured completion/failure logs. Collector absence
+does not block a local search; PostgreSQL availability is required.
+
+For Postman, POST `http://localhost:5000/api/semantic-search/search`, Content-Type
+`application/json`, body `{"query":"database connection timeout","topK":10,"minimumScore":0.2}`.
+Check the existing query/totalDocuments/resultCount/results contract, descending
+scores and score threshold. An omitted minimumScore remains valid; omitted topK
+defaults to 3. topK=0 or 51 returns HTTP 400 at default configuration before Bedrock
+is called. Live HTTP requests generate embeddings and incur normal Bedrock usage;
+automated tests use fake providers. HTTP latency includes Bedrock, while the new
+database duration metric does not.
 
 ## Module 3.1: Amazon Titan Text Embeddings V2
 
@@ -40,9 +153,11 @@ The logical span is **`ai.embedding.generate`**, emitted through `AiOperationObs
 
 Embedding comparison is available at `POST http://localhost:5000/api/embeddings/compare`, with `/v1/embeddings/compare` retained as an alias. Send `{"text1":"Database connection timeout","text2":"Unable to connect to the database"}`. Both fields are required and limited to 5,000 characters. The response contains `cosineSimilarity`, `cosineDistance` and `dimensions`. `EmbeddingComparisonService` generates two embeddings concurrently using the existing provider pipeline, propagates cancellation and calculates cosine similarity using the provider-neutral `VectorSimilarity` component. Distance is `1 - similarity`. Each comparison performs two embedding operations; no workflow-level retries are added. Generation is also available at `/api/embeddings`, while `/v1/embeddings` remains supported.
 
-`IVectorStore`, `VectorDocument` and `SemanticSearchResult` are provider-neutral contracts in AI.Core. Infrastructure registers `InMemoryVectorStore` as a singleton. It supports upsert by ID, document count and cosine search ordered by descending score then ordinal ID, with optional minimum score and top-K selection. Data exists only for the application lifetime. Application registers `ISemanticSearchService` / `SemanticSearchService` as scoped; indexing embeds title and content separated by a newline, and searching embeds the query before ranking stored vectors. Cancellation flows through embedding and storage operations. No external vector database or embedding cache is added.
+`IVectorStore`, `VectorDocument` and `SemanticSearchResult` are provider-neutral contracts in AI.Core. Infrastructure registers a scoped `PostgresVectorStore` and singleton vector-enabled `NpgsqlDataSource`. Parameterized SQL provides tenant-scoped upsert/count/search, cosine ranking using `<=>`, metadata containment, optional minimum score and top-K selection; equal-score ordering is unspecified. Upserts preserve created_at/ownership and refresh updated_at. The schema uses VECTOR(1024), matching the default embedding dimensions; changing embedding dimensions requires a matching schema/data migration. `InMemoryVectorStore` remains available for isolated tests with equivalent tenant/filter semantics. Application registers `ISemanticSearchService` / `SemanticSearchService` as scoped; indexing embeds title and content separated by a newline, and searching embeds only the query. Cancellation flows through embedding and storage operations.
 
-Index a document with `POST http://localhost:5000/api/semantic-search/documents` and JSON `{"id":"db-timeout","title":"Database issue","content":"Database connection timeout"}`. ID, title and content are required. Reusing an ID replaces its document. Search with `POST http://localhost:5000/api/semantic-search/search` and JSON `{"query":"connection failure","topK":3,"minimumScore":0.5}`. Query is required; topK defaults to 3 and must be 1–100; minimumScore is optional and must be -1–1. The response includes query, totalDocuments, resultCount and results containing id, title, content and score. Both endpoints reuse the existing HTTP rate-limit policy and global provider error handling.
+`ConnectionStrings:VectorDatabase` configures PostgreSQL at localhost:5433, database ai_engineering, user ai_user, pooling enabled and maximum pool size 50. Supply a password-bearing connection string through API user secrets or the `ConnectionStrings__VectorDatabase` environment override; do not commit credentials. The ignored root `.env` supplies `VECTOR_DB_PASSWORD` and `PGADMIN_PASSWORD` to Docker Compose only and is not automatically loaded by ASP.NET Core. Configure both locally; Compose contains only environment references. `database/init` enables pgvector and creates vector_documents on first initialization of an empty PostgreSQL data volume; apply migrations 003 and 004 afterward. Existing volumes require explicitly applying migrations; do not delete a populated volume. The Compose file retains database data in its named volume. No live database verification is implied by the default automated tests.
+
+Index a document with `POST http://localhost:5000/api/semantic-search/documents` and JSON `{"id":"db-timeout","title":"Database issue","content":"Database connection timeout"}`. ID, title and content are required. Reusing an ID replaces its document. Search with `POST http://localhost:5000/api/semantic-search/search` and JSON `{"query":"connection failure","topK":3,"minimumScore":0.5}`. Query is required; topK defaults to 3 and must be 1–VectorSearch:MaxTopK (50 by default); minimumScore is optional and must be -1–1. The response includes query, totalDocuments, resultCount and results containing id, title, content and score. Both endpoints reuse the existing HTTP rate-limit policy and global provider error handling.
 
 ## Operational probes, correlation and validation
 
@@ -153,7 +268,7 @@ Tools are bounded to five model calls and eight executions. Assistant tool-use m
 
 **Tool:** add its neutral description/schema in `EngineeringToolDefinitions`, implement its operational behavior in Infrastructure/Tools and add dispatch/argument validation in `EngineeringToolExecutor`. Maintain the same tool name across these locations, return a result for the originating tool-use ID and test invalid arguments, cancellation and bounded interaction. AWS-specific conversion remains unchanged.
 
-Provider-neutral embeddings, cosine comparison, in-memory vector storage and semantic-search indexing/query endpoints are implemented. External vector persistence and evaluation capabilities remain unimplemented.
+Provider-neutral embeddings, cosine comparison, PostgreSQL/pgvector storage and semantic-search indexing/query endpoints are implemented. Evaluation capabilities remain unimplemented.
 
 ## Configuration and local startup
 
@@ -231,7 +346,7 @@ dotnet format EngineeringIntelligence.slnx --no-restore --verify-no-changes
 dotnet publish src/EngineeringIntelligence.Api -c Release -o artifacts/publish
 ```
 
-Current validation: **188 unit/fake-SDK tests and 112 HTTP integration tests passed (300 total)**. Coverage includes Titan payload mapping, startup options, vector validation and normalization, cancellation, provider exceptions, retry accounting, shared concurrency, scoped dependency injection, safe telemetry, generation/comparison HTTP contracts, cosine calculations, vector upserts/ranking/thresholds, semantic indexing/search contracts and validation, worker shutdown, rate limiting and OpenAPI, alongside the Module 2 regression suite. Tests do not invoke real model services. The existing test-runner artifacts-directory advisory is unchanged. The launch profile remains on port 5000.
+Current validation: Release solution build succeeded with **0 warnings and 0 errors**; **215 unit/fake-SDK tests and 133 integration tests passed (348 total)** with the opt-in local PostgreSQL connection enabled. Integration coverage includes 123 HTTP tests and ten live pgvector tests. Normal database-independent runs explicitly skip those ten database tests. Coverage includes metadata/filter validation and serialization, AND/all-tags matching, empty/no-match results, minimum scores, tenant isolation/overwrite prevention, production lab-tenant rejection, iterative/ef_search setting isolation, migration preservation/guarded rollback, safe vector/embedding telemetry and previous API contracts. The Section 3.5 20,000-vector benchmark and cleanup were previously executed locally; all six application documents remain and their embeddings were verified unchanged by migration 004. Tests never call real model services. Grafana UI/live collector delivery and a production authenticated tenant resolver were not verified/implemented by these sections; emitted metrics and activities were verified by listeners. The existing test-runner artifacts-directory advisory is unchanged. The launch profile remains on port 5000.
 
 Tests use fake AI providers or an overridden AWS client with dummy credentials. They do not contact Bedrock, require real AWS credentials or incur model charges. Coverage includes workflow stage counts/concurrency/cancellation, provider/tool mapping, retry/fallback/capacity/budget accounting, streaming cancellation and non-replay, JSON validation, prompt escaping, conversation isolation/trimming, routing, DI, route inventory and HTTP contracts. HTTP tests omit background/exporter hosted services; worker behavior is covered separately in the existing fake-SDK tests.
 

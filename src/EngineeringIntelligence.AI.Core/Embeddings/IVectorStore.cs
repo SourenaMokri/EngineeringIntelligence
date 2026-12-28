@@ -10,7 +10,8 @@ public interface IVectorStore
         float[] queryEmbedding,
         int topK,
         double? minimumScore,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        MetadataFilter? filters = null);
 
     Task<int> CountAsync(
         CancellationToken cancellationToken);

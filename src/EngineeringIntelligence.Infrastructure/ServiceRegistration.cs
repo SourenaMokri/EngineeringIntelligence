@@ -3,6 +3,8 @@ using EngineeringIntelligence.Application;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Npgsql;
+using Pgvector;
 
 namespace EngineeringIntelligence.Infrastructure;
 
@@ -11,8 +13,22 @@ public static class ServiceRegistration
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddMemoryCache();
+        services.AddOptions<VectorSearchOptions>().BindConfiguration(VectorSearchOptions.SectionName)
+            .Validate(x => x.HnswEfSearch is >= 1 and <= 1000, "VectorSearch HnswEfSearch must be between 1 and 1000.")
+            .Validate(x => x.MaxTopK is >= 1 and <= 1000, "VectorSearch MaxTopK must be between 1 and 1000.")
+            .Validate(x => x.HnswIterativeScan is "off" or "strict_order", "VectorSearch HnswIterativeScan must be off or strict_order.")
+            .ValidateOnStart();
         services.AddSingleton<IConversationStore, InMemoryConversationStore>();
-        services.AddSingleton<IVectorStore, InMemoryVectorStore>();
+        services.AddSingleton<NpgsqlDataSource>(_ =>
+        {
+            var connectionString = configuration.GetConnectionString("VectorDatabase")
+                ?? throw new InvalidOperationException("VectorDatabase connection string is missing.");
+            var builder = new NpgsqlDataSourceBuilder(connectionString);
+            builder.UseVector();
+            return builder.Build();
+        });
+        services.AddScoped<ITenantContext, DevelopmentTenantContext>();
+        services.AddScoped<IVectorStore, PostgresVectorStore>();
         services.AddSingleton<IPromptProvider, FilePromptProvider>();
         services.AddScoped<IChatCacheService, ChatCacheService>();
         services.AddSingleton<EngineeringTools>();

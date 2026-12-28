@@ -67,6 +67,8 @@ public sealed class AiExceptionHandler : IExceptionHandler
 
         var error = exception switch
         {
+            InvalidMetadataException => (400, "Invalid metadata", "Metadata values must be nonblank, at most 100 characters, with at most 20 nonblank tags."),
+            DocumentConflictException => (409, "Document conflict", "The document ID is unavailable for this tenant."),
             BrokenCircuitException =>
                 (503,
                  "AI service temporarily unavailable",

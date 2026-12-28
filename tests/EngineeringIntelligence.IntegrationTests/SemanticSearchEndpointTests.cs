@@ -2,12 +2,27 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using EngineeringIntelligence.AI.Core;
+using EngineeringIntelligence.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
 using static EngineeringIntelligence.IntegrationTests.ApiRegressionTests;
 
 namespace EngineeringIntelligence.IntegrationTests;
 
 public sealed class SemanticSearchEndpointTests
 {
+    [Fact]
+    public async Task Search_ConfiguredMaxTopKCanPreservePreviousHundredResultLimit()
+    {
+        await using var factory = new ApiFactory
+        {
+            ConfigureTestServices = services => services.PostConfigure<VectorSearchOptions>(options => options.MaxTopK = 100)
+        };
+        using var client = factory.CreateClient();
+        var response = await client.PostAsJsonAsync("/api/semantic-search/search", new { query = "query", topK = 100 });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(1, factory.Embeddings.Calls);
+    }
+
     [Fact]
     public async Task IndexAndSearch_UpsertRankAndReturnExpectedContracts()
     {
@@ -54,8 +69,9 @@ public sealed class SemanticSearchEndpointTests
 
     [Theory]
     [InlineData(" ", 3, null, "Query is required.")]
-    [InlineData("query", 0, null, "TopK must be between 1 and 100.")]
-    [InlineData("query", 101, null, "TopK must be between 1 and 100.")]
+    [InlineData("query", 0, null, "TopK must be between 1 and 50.")]
+    [InlineData("query", 51, null, "TopK must be between 1 and 50.")]
+    [InlineData("query", 101, null, "TopK must be between 1 and 50.")]
     [InlineData("query", 3, -1.1, "MinimumScore must be between -1 and 1.")]
     [InlineData("query", 3, 1.1, "MinimumScore must be between -1 and 1.")]
     public async Task Search_RejectsInvalidInputBeforeProvider(string query, int topK, double? minimumScore, string error)

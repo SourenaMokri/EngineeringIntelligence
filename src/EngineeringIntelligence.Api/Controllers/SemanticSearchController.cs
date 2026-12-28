@@ -1,13 +1,15 @@
 using EngineeringIntelligence.Application;
+using EngineeringIntelligence.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 
 namespace EngineeringIntelligence.Api.Controllers;
 
 [ApiController]
 [Route("api/semantic-search")]
 [EnableRateLimiting("ai-api")]
-public sealed class SemanticSearchController(ISemanticSearchService service) : ControllerBase
+public sealed class SemanticSearchController(ISemanticSearchService service, IOptions<VectorSearchOptions> searchOptions) : ControllerBase
 {
     [HttpPost("documents")]
     [ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
@@ -28,8 +30,8 @@ public sealed class SemanticSearchController(ISemanticSearchService service) : C
     {
         if (string.IsNullOrWhiteSpace(request.Query))
             return BadRequest("Query is required.");
-        if (request.TopK is < 1 or > 100)
-            return BadRequest("TopK must be between 1 and 100.");
+        if (request.TopK < 1 || request.TopK > searchOptions.Value.MaxTopK)
+            return BadRequest($"TopK must be between 1 and {searchOptions.Value.MaxTopK}.");
         if (request.MinimumScore is < -1 or > 1)
             return BadRequest("MinimumScore must be between -1 and 1.");
 

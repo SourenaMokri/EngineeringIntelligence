@@ -239,6 +239,7 @@ public sealed class ApiRegressionTests
     {
         public FakeModel Model { get; } = new();
         public FakeEmbeddingService Embeddings { get; } = new();
+        public TestTenantContext Tenant { get; } = new();
         public int RequestsPerMinute { get; init; } = 1000;
         public string EnvironmentName { get; init; } = "Development";
         public Action<IServiceCollection>? ConfigureTestServices { get; init; }
@@ -260,6 +261,10 @@ public sealed class ApiRegressionTests
                 services.AddSingleton<IModelInvokerRegistry>(new FakeRegistry(Model));
                 services.RemoveAll<IEmbeddingService>();
                 services.AddSingleton<IEmbeddingService>(Embeddings);
+                services.RemoveAll<IVectorStore>();
+                services.RemoveAll<ITenantContext>();
+                services.AddSingleton<ITenantContext>(Tenant);
+                services.AddSingleton<IVectorStore, EngineeringIntelligence.Infrastructure.InMemoryVectorStore>();
                 // Exporters are unnecessary for contract tests; the production host retains them.
                 services.RemoveAll<IHostedService>();
                 services.RemoveAll<ILoggerProvider>();
