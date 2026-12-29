@@ -1,0 +1,601 @@
+{
+  "info": {
+    "name": "Engineering Intelligence - Section 3.8 Hybrid Search",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Hybrid search performs one logical embedding operation and existing lexical retrieval; live requests may incur Bedrock charges. Current lab auth is noauth with server-controlled tenant context. Run normal/validation folders under healthy conditions. Controlled-outage examples require explicit development setup and do not inject faults. Caller cancellation can be tested with Postman Cancel; no partial JSON response is promised for an aborted request."
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000"
+    }
+  ],
+  "item": [
+    {
+      "name": "Healthy hybrid scenarios",
+      "item": [
+        {
+          "name": "Default TopK and diagnostics off",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "description": "",
+            "url": "{{baseUrl}}/api/search/hybrid",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"payment timeout\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json(); const q = JSON.parse(pm.request.body.raw);",
+                  "pm.test('Hybrid contract and limits', () => { pm.expect(r.results).to.be.an('array'); pm.expect(r.results.length).to.be.at.most(q.topK || 5); pm.expect(r.isPartial).to.be.a('boolean'); pm.expect(r.failedRetrievers).to.be.an('array'); r.results.forEach(x => { pm.expect(x.chunkId).to.be.a('string'); pm.expect(x.documentId).to.be.a('string'); pm.expect(x.fusionScore).to.be.a('number'); pm.expect(x.fusionScore).to.be.at.least(0); }); });",
+                  "pm.test('Fusion ordering', () => { for(let i=1;i<r.results.length;i++) { pm.expect(r.results[i-1].fusionScore).to.be.at.least(r.results[i].fusionScore); if(r.results[i-1].fusionScore===r.results[i].fusionScore) pm.expect(r.results[i-1].chunkId <= r.results[i].chunkId).to.eql(true); } });",
+                  "pm.test('Diagnostic toggle', () => { if(q.includeDiagnostics) { pm.expect(r.diagnostics).to.be.an('object'); pm.expect(r.diagnostics.candidateK).to.be.at.most(100); r.results.forEach(x => pm.expect(x.diagnostics.semanticContribution+x.diagnostics.keywordContribution).to.be.closeTo(x.fusionScore,1e-12)); } else { pm.expect(r.diagnostics).to.eql(null); r.results.forEach(x => pm.expect(x.diagnostics).to.eql(null)); } });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Diagnostics and metadata filters",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "description": "",
+            "url": "{{baseUrl}}/api/search/hybrid",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"payment timeout\",\n  \"topK\": 5,\n  \"filters\": {\n    \"service\": \"payment-service\",\n    \"environment\": \"production\"\n  },\n  \"includeDiagnostics\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json(); const q = JSON.parse(pm.request.body.raw);",
+                  "pm.test('Hybrid contract and limits', () => { pm.expect(r.results).to.be.an('array'); pm.expect(r.results.length).to.be.at.most(q.topK || 5); pm.expect(r.isPartial).to.be.a('boolean'); pm.expect(r.failedRetrievers).to.be.an('array'); r.results.forEach(x => { pm.expect(x.chunkId).to.be.a('string'); pm.expect(x.documentId).to.be.a('string'); pm.expect(x.fusionScore).to.be.a('number'); pm.expect(x.fusionScore).to.be.at.least(0); }); });",
+                  "pm.test('Fusion ordering', () => { for(let i=1;i<r.results.length;i++) { pm.expect(r.results[i-1].fusionScore).to.be.at.least(r.results[i].fusionScore); if(r.results[i-1].fusionScore===r.results[i].fusionScore) pm.expect(r.results[i-1].chunkId <= r.results[i].chunkId).to.eql(true); } });",
+                  "pm.test('Diagnostic toggle', () => { if(q.includeDiagnostics) { pm.expect(r.diagnostics).to.be.an('object'); pm.expect(r.diagnostics.candidateK).to.be.at.most(100); r.results.forEach(x => pm.expect(x.diagnostics.semanticContribution+x.diagnostics.keywordContribution).to.be.closeTo(x.fusionScore,1e-12)); } else { pm.expect(r.diagnostics).to.eql(null); r.results.forEach(x => pm.expect(x.diagnostics).to.eql(null)); } });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Maximum public TopK",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "description": "",
+            "url": "{{baseUrl}}/api/search/hybrid",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"engineering\",\n  \"topK\": 20,\n  \"includeDiagnostics\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json(); const q = JSON.parse(pm.request.body.raw);",
+                  "pm.test('Hybrid contract and limits', () => { pm.expect(r.results).to.be.an('array'); pm.expect(r.results.length).to.be.at.most(q.topK || 5); pm.expect(r.isPartial).to.be.a('boolean'); pm.expect(r.failedRetrievers).to.be.an('array'); r.results.forEach(x => { pm.expect(x.chunkId).to.be.a('string'); pm.expect(x.documentId).to.be.a('string'); pm.expect(x.fusionScore).to.be.a('number'); pm.expect(x.fusionScore).to.be.at.least(0); }); });",
+                  "pm.test('Fusion ordering', () => { for(let i=1;i<r.results.length;i++) { pm.expect(r.results[i-1].fusionScore).to.be.at.least(r.results[i].fusionScore); if(r.results[i-1].fusionScore===r.results[i].fusionScore) pm.expect(r.results[i-1].chunkId <= r.results[i].chunkId).to.eql(true); } });",
+                  "pm.test('Diagnostic toggle', () => { if(q.includeDiagnostics) { pm.expect(r.diagnostics).to.be.an('object'); pm.expect(r.diagnostics.candidateK).to.be.at.most(100); r.results.forEach(x => pm.expect(x.diagnostics.semanticContribution+x.diagnostics.keywordContribution).to.be.closeTo(x.fusionScore,1e-12)); } else { pm.expect(r.diagnostics).to.eql(null); r.results.forEach(x => pm.expect(x.diagnostics).to.eql(null)); } });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Technical identifier",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "description": "",
+            "url": "{{baseUrl}}/api/search/hybrid",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"E-PAY-042\",\n  \"topK\": 5,\n  \"includeDiagnostics\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json(); const q = JSON.parse(pm.request.body.raw);",
+                  "pm.test('Hybrid contract and limits', () => { pm.expect(r.results).to.be.an('array'); pm.expect(r.results.length).to.be.at.most(q.topK || 5); pm.expect(r.isPartial).to.be.a('boolean'); pm.expect(r.failedRetrievers).to.be.an('array'); r.results.forEach(x => { pm.expect(x.chunkId).to.be.a('string'); pm.expect(x.documentId).to.be.a('string'); pm.expect(x.fusionScore).to.be.a('number'); pm.expect(x.fusionScore).to.be.at.least(0); }); });",
+                  "pm.test('Fusion ordering', () => { for(let i=1;i<r.results.length;i++) { pm.expect(r.results[i-1].fusionScore).to.be.at.least(r.results[i].fusionScore); if(r.results[i-1].fusionScore===r.results[i].fusionScore) pm.expect(r.results[i-1].chunkId <= r.results[i].chunkId).to.eql(true); } });",
+                  "pm.test('Diagnostic toggle', () => { if(q.includeDiagnostics) { pm.expect(r.diagnostics).to.be.an('object'); pm.expect(r.diagnostics.candidateK).to.be.at.most(100); r.results.forEach(x => pm.expect(x.diagnostics.semanticContribution+x.diagnostics.keywordContribution).to.be.closeTo(x.fusionScore,1e-12)); } else { pm.expect(r.diagnostics).to.eql(null); r.results.forEach(x => pm.expect(x.diagnostics).to.eql(null)); } });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Healthy zero results",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "description": "",
+            "url": "{{baseUrl}}/api/search/hybrid",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"payment\",\n  \"filters\": {\n    \"service\": \"section38-nonexistent-service\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json(); const q = JSON.parse(pm.request.body.raw);",
+                  "pm.test('Hybrid contract and limits', () => { pm.expect(r.results).to.be.an('array'); pm.expect(r.results.length).to.be.at.most(q.topK || 5); pm.expect(r.isPartial).to.be.a('boolean'); pm.expect(r.failedRetrievers).to.be.an('array'); r.results.forEach(x => { pm.expect(x.chunkId).to.be.a('string'); pm.expect(x.documentId).to.be.a('string'); pm.expect(x.fusionScore).to.be.a('number'); pm.expect(x.fusionScore).to.be.at.least(0); }); });",
+                  "pm.test('Fusion ordering', () => { for(let i=1;i<r.results.length;i++) { pm.expect(r.results[i-1].fusionScore).to.be.at.least(r.results[i].fusionScore); if(r.results[i-1].fusionScore===r.results[i].fusionScore) pm.expect(r.results[i-1].chunkId <= r.results[i].chunkId).to.eql(true); } });",
+                  "pm.test('Diagnostic toggle', () => { if(q.includeDiagnostics) { pm.expect(r.diagnostics).to.be.an('object'); pm.expect(r.diagnostics.candidateK).to.be.at.most(100); r.results.forEach(x => pm.expect(x.diagnostics.semanticContribution+x.diagnostics.keywordContribution).to.be.closeTo(x.fusionScore,1e-12)); } else { pm.expect(r.diagnostics).to.eql(null); r.results.forEach(x => pm.expect(x.diagnostics).to.eql(null)); } });",
+                  "pm.test('Empty results', () => pm.expect(r.results).to.have.lengthOf(0));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Validation and tenant protection",
+      "item": [
+        {
+          "name": "Blank query",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "description": "",
+            "url": "{{baseUrl}}/api/search/hybrid",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \" \"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TopK above 20",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "description": "",
+            "url": "{{baseUrl}}/api/search/hybrid",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"payment\",\n  \"topK\": 21\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown filters",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "description": "",
+            "url": "{{baseUrl}}/api/search/hybrid",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"payment\",\n  \"filters\": {\n    \"unknown\": \"value\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tenant override rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "description": "",
+            "url": "{{baseUrl}}/api/search/hybrid",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"payment\",\n  \"tenantId\": \"tenant-b\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Controlled outage scenarios - run selectively",
+      "item": [
+        {
+          "name": "Semantic unavailable, partial enabled",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "description": "Run only with the named controlled development failure/timeout. This request does not inject a failure. Automated tests exercise this without AWS charges.",
+            "url": "{{baseUrl}}/api/search/hybrid",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"payment timeout\",\n  \"includeDiagnostics\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json(); const q = JSON.parse(pm.request.body.raw);",
+                  "pm.test('Hybrid contract and limits', () => { pm.expect(r.results).to.be.an('array'); pm.expect(r.results.length).to.be.at.most(q.topK || 5); pm.expect(r.isPartial).to.be.a('boolean'); pm.expect(r.failedRetrievers).to.be.an('array'); r.results.forEach(x => { pm.expect(x.chunkId).to.be.a('string'); pm.expect(x.documentId).to.be.a('string'); pm.expect(x.fusionScore).to.be.a('number'); pm.expect(x.fusionScore).to.be.at.least(0); }); });",
+                  "pm.test('Fusion ordering', () => { for(let i=1;i<r.results.length;i++) { pm.expect(r.results[i-1].fusionScore).to.be.at.least(r.results[i].fusionScore); if(r.results[i-1].fusionScore===r.results[i].fusionScore) pm.expect(r.results[i-1].chunkId <= r.results[i].chunkId).to.eql(true); } });",
+                  "pm.test('Diagnostic toggle', () => { if(q.includeDiagnostics) { pm.expect(r.diagnostics).to.be.an('object'); pm.expect(r.diagnostics.candidateK).to.be.at.most(100); r.results.forEach(x => pm.expect(x.diagnostics.semanticContribution+x.diagnostics.keywordContribution).to.be.closeTo(x.fusionScore,1e-12)); } else { pm.expect(r.diagnostics).to.eql(null); r.results.forEach(x => pm.expect(x.diagnostics).to.eql(null)); } });",
+                  "pm.test('Expected partial branch', () => { pm.expect(r.isPartial).to.eql(true); pm.expect(r.failedRetrievers).to.include('semantic'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Keyword unavailable, partial enabled",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "description": "Run only with the named controlled development failure/timeout. This request does not inject a failure. Automated tests exercise this without AWS charges.",
+            "url": "{{baseUrl}}/api/search/hybrid",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"payment timeout\",\n  \"includeDiagnostics\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json(); const q = JSON.parse(pm.request.body.raw);",
+                  "pm.test('Hybrid contract and limits', () => { pm.expect(r.results).to.be.an('array'); pm.expect(r.results.length).to.be.at.most(q.topK || 5); pm.expect(r.isPartial).to.be.a('boolean'); pm.expect(r.failedRetrievers).to.be.an('array'); r.results.forEach(x => { pm.expect(x.chunkId).to.be.a('string'); pm.expect(x.documentId).to.be.a('string'); pm.expect(x.fusionScore).to.be.a('number'); pm.expect(x.fusionScore).to.be.at.least(0); }); });",
+                  "pm.test('Fusion ordering', () => { for(let i=1;i<r.results.length;i++) { pm.expect(r.results[i-1].fusionScore).to.be.at.least(r.results[i].fusionScore); if(r.results[i-1].fusionScore===r.results[i].fusionScore) pm.expect(r.results[i-1].chunkId <= r.results[i].chunkId).to.eql(true); } });",
+                  "pm.test('Diagnostic toggle', () => { if(q.includeDiagnostics) { pm.expect(r.diagnostics).to.be.an('object'); pm.expect(r.diagnostics.candidateK).to.be.at.most(100); r.results.forEach(x => pm.expect(x.diagnostics.semanticContribution+x.diagnostics.keywordContribution).to.be.closeTo(x.fusionScore,1e-12)); } else { pm.expect(r.diagnostics).to.eql(null); r.results.forEach(x => pm.expect(x.diagnostics).to.eql(null)); } });",
+                  "pm.test('Expected partial branch', () => { pm.expect(r.isPartial).to.eql(true); pm.expect(r.failedRetrievers).to.include('keyword'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Semantic branch timeout, keyword healthy",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "description": "Run only with the named controlled development failure/timeout. This request does not inject a failure. Automated tests exercise this without AWS charges.",
+            "url": "{{baseUrl}}/api/search/hybrid",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"payment timeout\",\n  \"includeDiagnostics\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json(); const q = JSON.parse(pm.request.body.raw);",
+                  "pm.test('Hybrid contract and limits', () => { pm.expect(r.results).to.be.an('array'); pm.expect(r.results.length).to.be.at.most(q.topK || 5); pm.expect(r.isPartial).to.be.a('boolean'); pm.expect(r.failedRetrievers).to.be.an('array'); r.results.forEach(x => { pm.expect(x.chunkId).to.be.a('string'); pm.expect(x.documentId).to.be.a('string'); pm.expect(x.fusionScore).to.be.a('number'); pm.expect(x.fusionScore).to.be.at.least(0); }); });",
+                  "pm.test('Fusion ordering', () => { for(let i=1;i<r.results.length;i++) { pm.expect(r.results[i-1].fusionScore).to.be.at.least(r.results[i].fusionScore); if(r.results[i-1].fusionScore===r.results[i].fusionScore) pm.expect(r.results[i-1].chunkId <= r.results[i].chunkId).to.eql(true); } });",
+                  "pm.test('Diagnostic toggle', () => { if(q.includeDiagnostics) { pm.expect(r.diagnostics).to.be.an('object'); pm.expect(r.diagnostics.candidateK).to.be.at.most(100); r.results.forEach(x => pm.expect(x.diagnostics.semanticContribution+x.diagnostics.keywordContribution).to.be.closeTo(x.fusionScore,1e-12)); } else { pm.expect(r.diagnostics).to.eql(null); r.results.forEach(x => pm.expect(x.diagnostics).to.eql(null)); } });",
+                  "pm.test('Expected partial branch', () => { pm.expect(r.isPartial).to.eql(true); pm.expect(r.failedRetrievers).to.include('semantic'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Both retrievers unavailable",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "description": "Run only under the named controlled development conditions. Partial disabled means HybridSearch__EnablePartialResults=false.",
+            "url": "{{baseUrl}}/api/search/hybrid",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"payment timeout\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 503 ProblemDetails', () => { pm.response.to.have.status(503); const r=pm.response.json(); pm.expect(r.status).to.eql(503); pm.expect(r).to.have.property('traceId'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Partial disabled and one retriever unavailable",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "description": "Run only under the named controlled development conditions. Partial disabled means HybridSearch__EnablePartialResults=false.",
+            "url": "{{baseUrl}}/api/search/hybrid",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"payment timeout\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 503 ProblemDetails', () => { pm.response.to.have.status(503); const r=pm.response.json(); pm.expect(r.status).to.eql(503); pm.expect(r).to.have.property('traceId'); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

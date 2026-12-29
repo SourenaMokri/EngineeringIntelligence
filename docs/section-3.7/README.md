@@ -2,8 +2,8 @@
 
 The .NET 10 controller API adds **POST /api/search/keyword** alongside the unchanged
 semantic endpoint **POST /api/semantic-search/search**, on port **5000**. Keyword
-retrieval never calls Bedrock or an embedding model. There is no hybrid retrieval,
-Reciprocal Rank Fusion, reranker, new database or document chunking pipeline here.
+retrieval never calls Bedrock or an embedding model. Section 3.8 subsequently adds hybrid retrieval and Reciprocal Rank Fusion over
+these services. Reranking and document chunking remain outside this section.
 
 ## Existing storage and project boundaries
 
@@ -13,11 +13,11 @@ Each row is currently one document/retrieval unit. Keyword results therefore exp
 both chunkId and documentId using that existing row's id; no synthetic chunking or
 duplicate rows are introduced. Rank starts at one and is separate from lexicalScore.
 
-AI.Core defines IKeywordRetriever and keyword hit/request contracts, reusing
+AI.Core defines IKeywordSearchStore and keyword hit/request contracts, reusing
 DocumentMetadata, MetadataFilter, MetadataJson and ITenantContext. Application owns
 keyword request validation, configured limits, orchestration and ranked response
 mapping. Infrastructure implements PostgreSQL retrieval using the **existing shared
-NpgsqlDataSource** and scoped tenant context. API adds only KeywordSearchController.
+NpgsqlDataSource** and scoped tenant context. API uses the shared SearchController introduced in Section 3.8.
 The semantic provider, model routing, vector dimensions and existing endpoints remain.
 
 ## Migration and rollback
@@ -321,7 +321,7 @@ embeddings so they do not establish semantic retrieval quality.
 Created: migration 005 up/down; AI.Core/Embeddings/DocumentIdentifiers.cs;
 AI.Core/KeywordSearch/IKeywordRetriever.cs; Application/KeywordSearch request/response,
 options, service and telemetry files; Infrastructure/KeywordSearch/PostgresKeywordRetriever.cs;
-API/Controllers/KeywordSearchController.cs; the 20-document JSON dataset, development
+API/Controllers/SearchController.cs; the 20-document JSON dataset, development
 seed script, Postman collection/environment, keyword unit/options/HTTP/PostgreSQL tests
 and this guide.
 

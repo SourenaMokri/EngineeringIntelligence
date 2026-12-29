@@ -7,6 +7,13 @@ public sealed class InMemoryVectorStore(ITenantContext tenantContext) : IVectorS
 {
     private readonly ConcurrentDictionary<string, VectorDocument> _documents = new();
 
+    public Task<IReadOnlyList<SemanticSearchResult>> SearchCandidatesAsync(float[] queryEmbedding, int candidateK,
+        CancellationToken cancellationToken, MetadataFilter? filters = null)
+    {
+        CandidateRetrievalLimits.Validate(candidateK);
+        return SearchAsync(queryEmbedding, candidateK, null, cancellationToken, filters);
+    }
+
     public Task UpsertAsync(VectorDocument document, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

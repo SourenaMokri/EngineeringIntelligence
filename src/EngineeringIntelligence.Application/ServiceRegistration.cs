@@ -15,6 +15,8 @@ public static class ServiceRegistration
         services.AddScoped<IEmbeddingComparisonService, EmbeddingComparisonService>();
         services.AddScoped<ISemanticSearchService, SemanticSearchService>();
         services.AddScoped<IKeywordSearchService, KeywordSearchService>();
+        services.AddSingleton<IRankFusionService, ReciprocalRankFusionService>();
+        services.AddScoped<IHybridSearchService, HybridSearchService>();
         services.AddScoped<IMeetingSummaryService, MeetingSummaryService>();
         services.AddScoped<StructuredMeetingService>();
         services.AddSingleton<MeetingSummaryValidator>();

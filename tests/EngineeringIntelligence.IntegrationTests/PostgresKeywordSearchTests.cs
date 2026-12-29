@@ -99,16 +99,17 @@ public sealed partial class PostgresVectorSearchTests
         Assert.Single(await Lexical("payment"));
     }
 
-    private ApiFactory KeywordApi() => new()
+    private ApiFactory KeywordApi(Action<IServiceCollection>? configure = null, NpgsqlDataSource? source = null) => new()
     {
         ConfigureTestServices = services =>
         {
             services.RemoveAll<NpgsqlDataSource>();
-            services.AddSingleton(_source);
+            services.AddSingleton(source ?? _source);
             services.RemoveAll<IVectorStore>();
             services.AddScoped<IVectorStore, PostgresVectorStore>();
             services.RemoveAll<ITenantContext>();
             services.AddSingleton<ITenantContext>(_tenant);
+            configure?.Invoke(services);
         }
     };
 

@@ -15,4 +15,5 @@ public sealed record KeywordSearchResponse(string Query, string SearchType, stri
 public interface IKeywordSearchService
 {
     Task<KeywordSearchResponse> SearchAsync(KeywordSearchRequest request, CancellationToken cancellationToken);
+    Task<IReadOnlyList<SearchCandidate>> RetrieveCandidatesAsync(string query, int candidateK, MetadataFilter? filters, CancellationToken cancellationToken);
 }

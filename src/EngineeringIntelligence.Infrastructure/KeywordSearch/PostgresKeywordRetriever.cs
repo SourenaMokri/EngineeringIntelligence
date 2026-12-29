@@ -8,11 +8,12 @@ using NpgsqlTypes;
 namespace EngineeringIntelligence.Infrastructure;
 
 public sealed class PostgresKeywordRetriever(NpgsqlDataSource dataSource, ITenantContext tenantContext,
-    IOptions<KeywordSearchOptions> options) : IKeywordRetriever
+    IOptions<KeywordSearchOptions> options) : IKeywordSearchStore
 {
     public async Task<IReadOnlyList<KeywordSearchHit>> SearchAsync(KeywordRetrievalRequest request, CancellationToken cancellationToken)
     {
-        if (request.TopK < 1 || request.TopK > options.Value.MaxTopK) throw new ArgumentOutOfRangeException(nameof(request.TopK));
+        var maximum = request.IsCandidateRetrieval ? CandidateRetrievalLimits.Maximum : options.Value.MaxTopK;
+        if (request.TopK < 1 || request.TopK > maximum) throw new ArgumentOutOfRangeException(nameof(request.TopK));
         cancellationToken.ThrowIfCancellationRequested();
         var tenantId = tenantContext.TenantId;
         var filters = MetadataJson.SerializeFilters(request.Filters);

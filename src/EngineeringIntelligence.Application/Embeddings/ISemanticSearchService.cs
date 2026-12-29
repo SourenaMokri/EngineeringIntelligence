@@ -1,3 +1,5 @@
+using EngineeringIntelligence.AI.Core;
+
 namespace EngineeringIntelligence.Application;
 
 public interface ISemanticSearchService
@@ -9,4 +11,6 @@ public interface ISemanticSearchService
     Task<SemanticSearchResponse> SearchAsync(
         SemanticSearchRequest request,
         CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<SearchCandidate>> RetrieveCandidatesAsync(string query, int candidateK, MetadataFilter? filters, CancellationToken cancellationToken);
 }
