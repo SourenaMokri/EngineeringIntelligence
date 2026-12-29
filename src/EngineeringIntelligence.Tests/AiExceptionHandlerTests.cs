@@ -7,6 +7,7 @@ using EngineeringIntelligence.Api.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Polly.CircuitBreaker;
 using Polly.Timeout;
 
@@ -83,5 +84,5 @@ public sealed class AiExceptionHandlerTests
     }
 
     private static AiExceptionHandler CreateHandler() =>
-        new(NullLogger<AiExceptionHandler>.Instance);
+        new(NullLogger<AiExceptionHandler>.Instance, Options.Create(new ProblemDetailsOptions()));
 }

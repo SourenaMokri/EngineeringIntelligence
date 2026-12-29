@@ -1,14 +1,212 @@
 # Engineering Intelligence Platform
 
-A .NET 10 modular monolith for Applied AI Engineering Module 2, Sections 2.1–2.14. The ASP.NET Core controller-based API remains the only deployable application and runs on port **5000**. Amazon Nova Micro, the existing AWS credential chain, in-memory storage and the external Docker observability stack are retained.
+A .NET 10 modular monolith for Applied AI Engineering Module 2, Sections 2.1–2.14, and Module 3 embeddings and semantic search. The ASP.NET Core controller-based API remains the only deployable application and runs on port **5000**. Amazon Nova Micro, the existing AWS credential chain, in-memory conversation/job storage and the external Docker observability stack are retained. Vector documents use PostgreSQL with pgvector.
+
+## Module 3.7: PostgreSQL full-text keyword search
+
+`POST http://localhost:5000/api/search/keyword` adds English PostgreSQL full-text
+retrieval beside the existing semantic search. It uses a stored generated
+`vector_documents.search_vector` and GIN index, websearch_to_tsquery, @@ and ts_rank_cd,
+with relevance descending and deterministic ID ordering. ts_rank_cd is cover-density
+ranking, **not BM25 or cosine similarity**. No Bedrock/embedding model is called by
+keyword retrieval. Query/limit validation, tenant isolation, metadata filtering,
+cancellation, rate limiting and existing OpenTelemetry remain in place.
+
+There is no separate chunk table in this checkout; each vector_documents row is one
+retrieval unit, so chunkId and documentId both use its existing id. New optional
+metadata fields service/team/source/errorCodes support engineering identifiers and
+source references. Ingestion deterministically extracts recognized error codes;
+whole-code queries select exact structured identifiers separately from linguistic
+matching. Existing metadata is not rewritten by the migration. Semantic ingestion
+still embeds only title/newline/content. No hybrid search, RRF or reranking is added.
+
+Apply `database/migrations/005-keyword-search.up.sql` after 003/004, restart the API,
+and optionally run `powershell -File scripts/Seed-Section37.ps1` to seed 20 development
+documents through the existing ingestion endpoint. **Initial/forced live seeding
+and semantic comparisons call Bedrock; keyword requests do not.** Repeat seeding skips
+existing seed IDs unless -Force is specified. Existing documents become linguistically
+searchable automatically when migration 005 populates the generated column.
+
+Import the Section-3.7 Postman collection/environment under `postman/` for keyword
+syntax, identifiers, filters, validation and equivalent semantic examples. See the
+[Section 3.7 README](docs/section-3.7/README.md) for configuration, migration/rollback,
+response contracts, pgAdmin SQL, EXPLAIN ANALYZE, exact identifier behavior, metrics,
+traces and testing instructions.
+
+## Module 3.6: Metadata filtering and tenant-scoped search
+
+Document ingestion optionally accepts `metadata`; semantic search optionally accepts
+`filters`. Separate provider-neutral DocumentMetadata/MetadataFilter contracts support
+department, environment, category, documentType, technology, severity and tags. Search
+results add metadata while older request bodies remain valid. Null fields and empty
+tag lists are unrestricted; multiple fields use AND and every requested tag must be
+present. Values are exact/case-sensitive, nonblank and limited to 100 characters,
+with at most 20 tags. Unsupported properties, malformed values and body tenantId
+fields return 400 before a model call. Filters are never embedded.
+
+Migration `004-vector-document-metadata.up.sql` adds tenant_id and JSONB metadata,
+backfills development rows to tenant-a, removes the temporary tenant default and
+adds the JSON-object constraint plus tenant B-tree/metadata GIN indexes. Existing
+documents, embedding values and HNSW indexes remain. The current database's pgvector
+1.0.0 supports the required iterative scans (minimum supported version 0.8.0).
+
+`DevelopmentTenantContext` reads `Lab:TenantId=tenant-a` from Development configuration.
+It refuses to resolve a lab tenant outside Development. Production requires a trusted
+authenticated ITenantContext implementation; there is no body/header tenant override
+or development fallback. Vector stores resolve this context on every operation.
+Searches/counts are tenant-scoped and upserts cannot overwrite another tenant's globally
+unique ID (409). No delete operation is introduced. PostgresVectorStore/ITenantContext
+are scoped; the shared NpgsqlDataSource remains singleton.
+
+VectorSearch adds `HnswIterativeScan="strict_order"`; allowed modes are strict_order
+and off. Both iterative_scan and ef_search are transaction-local and tested against
+pool reuse after commit/rollback. Existing vector metrics keep their names and add
+only a boolean filters_applied label to request/duration series. DB spans/logs record
+numeric filter count/topK/result count/duration; `ai.semantic.search` spans record
+embedding generation duration separately. No metadata values or tenant IDs are
+added to telemetry. The query remains parameterized cosine-distance ordering with
+tenant and JSONB containment predicates.
+
+See [database/migrations/README.md](database/migrations/README.md) for migration order,
+guarded rollback, configuration, Postman bodies, contract semantics and verification.
+The local migration was applied and all six documents/embedding values and HNSW index
+were verified unchanged. Restart the API after deploying the code/migration.
+
+## Module 3.5: HNSW indexing and vector search performance
+
+Infrastructure now performs each vector database search on one pooled connection and
+transaction. It applies `set_config('hnsw.ef_search', @efSearch, true)` with
+`efSearch = max(HnswEfSearch, topK)`, orders by cosine distance ascending and closes
+the reader before commit. Transaction-local configuration cannot leak into the next
+pooled request. Optional minimum similarity filtering and all request/response shapes
+are retained; equal-score tie order is unspecified for approximate search.
+
+```json
+"VectorSearch": {
+  "HnswEfSearch": 40,
+  "MaxTopK": 50
+}
+```
+
+Both settings are startup-validated in the range 1–1000, keeping the effective value
+within the supported ef_search configuration range. The default HTTP top-K limit is
+now **50**, checked before embedding generation; set `VectorSearch:MaxTopK` to 100 to
+retain the prior limit. Environment overrides use `VectorSearch__HnswEfSearch` and
+`VectorSearch__MaxTopK`. Routes, JSON names, optional score filtering and cancellation
+remain unchanged. With approximate indexing, filtering may return fewer than topK
+rows, and recall depends on the data and ef_search.
+
+The manual migration, rollback, complete benchmark sequence, EXPLAIN guidance,
+executed local results and opt-in database test instructions are in
+[database/benchmarks/README.md](database/benchmarks/README.md). The migration adds the
+HNSW cosine index with m=16 and ef_construction=64; it does not change documents or
+regenerate embeddings. Benchmarks are never run on startup. Application/AI.Core
+interfaces and the shared Npgsql data source remain unchanged.
+
+The dedicated `ai.vector.search` activity and these instruments reuse the existing
+`EngineeringIntelligence.AI` activity source/meter and OTLP exporter at localhost:4318:
+
+| Instrument | Kind | Meaning |
+|---|---|---|
+| `ai.vector.search.duration` | Histogram, seconds | Database search, including connection checkout and transaction; excludes Bedrock generation |
+| `ai.vector.search.requests` | Counter | Completed search attempts, tagged only by success/error/cancelled status |
+| `ai.vector.search.results` | Histogram | Returned row count for successful searches, including zero |
+| `ai.vector.search.errors` | Counter | Failed database searches; caller cancellation is excluded |
+| `ai.vector.search.top_score` | Histogram | First result's similarity; omitted for empty results |
+
+Logs include topK, effective ef_search, row count, duration and safe exception type.
+No vector, raw query, document content or credential is logged. Request trace/correlation
+middleware is retained. Numeric topK/ef_search values are span fields, not metric labels.
+The database span does not claim which index PostgreSQL used; verify that with EXPLAIN.
+
+In Grafana Explore, select the existing Prometheus source and discover metric names
+with `{__name__=~".*ai_vector_search.*"}` after issuing a search. Standard OTLP-to-
+Prometheus naming typically yields `ai_vector_search_requests_total`,
+`ai_vector_search_errors_total`, `ai_vector_search_duration_seconds_bucket` and the
+histogram `_sum`/`_count` series for results and top_score. Confirm the actual names in
+your collector setup. Useful example queries are:
+
+```promql
+sum(rate(ai_vector_search_requests_total[5m]))
+sum(rate(ai_vector_search_errors_total[5m]))
+histogram_quantile(0.95, sum by (le) (rate(ai_vector_search_duration_seconds_bucket[5m])))
+sum(rate(ai_vector_search_results_sum[5m])) / sum(rate(ai_vector_search_results_count[5m]))
+```
+
+Use Tempo to find `ai.vector.search` spans within semantic-search request traces and
+Loki to inspect the correlated structured completion/failure logs. Collector absence
+does not block a local search; PostgreSQL availability is required.
+
+For Postman, POST `http://localhost:5000/api/semantic-search/search`, Content-Type
+`application/json`, body `{"query":"database connection timeout","topK":10,"minimumScore":0.2}`.
+Check the existing query/totalDocuments/resultCount/results contract, descending
+scores and score threshold. An omitted minimumScore remains valid; omitted topK
+defaults to 3. topK=0 or 51 returns HTTP 400 at default configuration before Bedrock
+is called. Live HTTP requests generate embeddings and incur normal Bedrock usage;
+automated tests use fake providers. HTTP latency includes Bedrock, while the new
+database duration metric does not.
+
+## Module 3.1: Amazon Titan Text Embeddings V2
+
+**Endpoint:** `POST http://localhost:5000/v1/embeddings`
+
+In Postman, select POST, set `Content-Type: application/json`, choose Body > raw > JSON, and send:
+
+```json
+{
+  "text": "Database connection timeout"
+}
+```
+
+The response contains `modelId`, `dimensions`, `inputTokens`, `durationMs` and the complete generated `embedding` float array. It is not a placeholder or a cached vector. Configure AWS credentials/model access normally before manually invoking this endpoint; live requests incur normal Bedrock charges. Automated tests use fake clients only.
+
+The Bedrock section adds these settings while preserving the existing chat model, region, routing/fallback settings and other configuration:
+
+```json
+{
+  "Bedrock": {
+    "Region": "ap-southeast-2",
+    "ChatModel": "apac.amazon.nova-micro-v1:0",
+    "EmbeddingModel": "amazon.titan-embed-text-v2:0",
+    "EmbeddingDimensions": 1024,
+    "NormalizeEmbeddings": true
+  }
+}
+```
+
+Dimensions must be **256, 512 or 1024**, and an embedding model must be populated; the existing Options `ValidateOnStart` pattern validates both. Environment overrides such as `Bedrock__EmbeddingDimensions` work normally.
+
+`IEmbeddingService` and `EmbeddingResult` live in AI.Core. The scoped `TitanEmbeddingService` and internal `TitanEmbeddingResponse` live in AI.Bedrock. They reuse the singleton `IAmazonBedrockRuntime`, invoke **InvokeModelAsync** with `inputText`, `dimensions` and `normalize`, and dispose request/response streams. The existing generic resilience implementation provides bounded retries, timeout handling and a separate singleton embedding circuit, so chat's circuit and fallback selection remain unaffected. Each retry recreates its consumed request stream. Provider attempts share the existing concurrency limiter; HTTP requests use the existing `ai-api` rate-limit policy. There is no embedding fallback to a chat model.
+
+Input must be nonblank and at most **50,000 characters**. Output must be nonempty, match configured dimensions and contain only finite values. When normalization is enabled, magnitude is computed using double-precision accumulation and must be within **0.001 of 1**; disabling normalization skips only that magnitude check. Invalid provider JSON/vectors become provider-neutral `InvalidResponse` errors and the existing handler returns 502 ProblemDetails. AWS errors, rate/capacity limits, timeouts and cancellation retain existing classification conventions.
+
+The logical span is **`ai.embedding.generate`**, emitted through `AiOperationObserver`. It includes model ID (`gen_ai.request.model`), dimensions (`ai.embedding.dimensions`), known input tokens (`gen_ai.usage.input_tokens`), duration (`ai.embedding.duration_ms`), success (`ai.embedding.success`) and operation status (`ai.status`). Physical attempts reuse existing model metrics and spans. Known embedding input tokens are emitted once to the existing token meter; raw input text and embedding values are never logged or attached to traces. Titan pricing and budget reservations are not invented or added to the chat-only usage ledger; embedding cost/budget accounting is outside this section.
+
+Embedding comparison is available at `POST http://localhost:5000/api/embeddings/compare`, with `/v1/embeddings/compare` retained as an alias. Send `{"text1":"Database connection timeout","text2":"Unable to connect to the database"}`. Both fields are required and limited to 5,000 characters. The response contains `cosineSimilarity`, `cosineDistance` and `dimensions`. `EmbeddingComparisonService` generates two embeddings concurrently using the existing provider pipeline, propagates cancellation and calculates cosine similarity using the provider-neutral `VectorSimilarity` component. Distance is `1 - similarity`. Each comparison performs two embedding operations; no workflow-level retries are added. Generation is also available at `/api/embeddings`, while `/v1/embeddings` remains supported.
+
+`IVectorStore`, `VectorDocument` and `SemanticSearchResult` are provider-neutral contracts in AI.Core. Infrastructure registers a scoped `PostgresVectorStore` and singleton vector-enabled `NpgsqlDataSource`. Parameterized SQL provides tenant-scoped upsert/count/search, cosine ranking using `<=>`, metadata containment, optional minimum score and top-K selection; equal-score ordering is unspecified. Upserts preserve created_at/ownership and refresh updated_at. The schema uses VECTOR(1024), matching the default embedding dimensions; changing embedding dimensions requires a matching schema/data migration. `InMemoryVectorStore` remains available for isolated tests with equivalent tenant/filter semantics. Application registers `ISemanticSearchService` / `SemanticSearchService` as scoped; indexing embeds title and content separated by a newline, and searching embeds only the query. Cancellation flows through embedding and storage operations.
+
+`ConnectionStrings:VectorDatabase` configures PostgreSQL at localhost:5433, database ai_engineering, user ai_user, pooling enabled and maximum pool size 50. Supply a password-bearing connection string through API user secrets or the `ConnectionStrings__VectorDatabase` environment override; do not commit credentials. The ignored root `.env` supplies `VECTOR_DB_PASSWORD` and `PGADMIN_PASSWORD` to Docker Compose only and is not automatically loaded by ASP.NET Core. Configure both locally; Compose contains only environment references. `database/init` enables pgvector and creates vector_documents on first initialization of an empty PostgreSQL data volume; apply migrations 003 and 004 afterward. Existing volumes require explicitly applying migrations; do not delete a populated volume. The Compose file retains database data in its named volume. No live database verification is implied by the default automated tests.
+
+Index a document with `POST http://localhost:5000/api/semantic-search/documents` and JSON `{"id":"db-timeout","title":"Database issue","content":"Database connection timeout"}`. ID, title and content are required. Reusing an ID replaces its document. Search with `POST http://localhost:5000/api/semantic-search/search` and JSON `{"query":"connection failure","topK":3,"minimumScore":0.5}`. Query is required; topK defaults to 3 and must be 1–VectorSearch:MaxTopK (50 by default); minimumScore is optional and must be -1–1. The response includes query, totalDocuments, resultCount and results containing id, title, content and score. Both endpoints reuse the existing HTTP rate-limit policy and global provider error handling.
+
+## Operational probes, correlation and validation
+
+- `GET /health` retains the existing JSON `{ "status": "Healthy" }` contract.
+- `GET /health/live` executes no dependency checks and returns plain-text `Healthy` when the application can respond.
+- `GET /health/ready` runs the `ready`-tagged `bedrock-configuration` check. It returns 200/`Healthy` when Region and ChatModel are populated, or 503/`Unhealthy` when incomplete. This checks configuration presence only: it does not invoke Bedrock or verify credentials, permissions, connectivity or regional model access. Existing Options validation still rejects incomplete configuration at startup.
+- `RequestCorrelationMiddleware` accepts the existing bounded, safe caller correlation ID; otherwise it uses the current trace ID, then the request identifier. It sets `X-Correlation-ID` through `OnStarting`, retains the logging scope across exception handling and tags the activity. ProblemDetails use the distributed trace ID independently of an optional caller-provided correlation ID.
+- `AddProblemDetails` trace customization is shared by MVC and the AI exception handler. Status-code pages are enabled outside `/api`, `/health` and `/openapi` in compatibility mode, preserving existing empty API binding/404 responses. Explicit legacy budget/capacity envelopes are unchanged.
+- Engineering analysis validation now intentionally returns HTTP 400 ValidationProblemDetails with field-level `errors` and `traceId`, rather than its former single `{ error }` envelope. A transcript is required, the maximum is 50,000 characters, and mode must be defined. Validation runs before the workflow and returns all detected errors together.
+- Singleton `AiMetrics` reuses the existing meter and records `ai.model.calls`, `ai.model.failures` and `ai.model.latency` (milliseconds) once per physical attempt, including retries/fallback. Caller cancellations count as attempts but not model failures. Chat token/cost emission remains in the usage ledger. Embeddings report known input tokens through the existing telemetry meter without a second ledger emission; metrics are not recorded again in controllers or logical chat completions.
 
 ## Controller-based HTTP layer
 
-The Minimal API mapping extensions were replaced by ten `[ApiController]` classes deriving from `ControllerBase`: `ChatController`, `ToolsController`, `ConversationController`, `EngineeringAnalysisController`, `MeetingsController`, `ModelsController`, `JobsController`, `UsageController`, `DiagnosticsController` and `HealthController`. They use constructor injection, explicit body/route/query binding, attribute routing and typed responses. All 28 existing method/route combinations remain registered in Development, with 22 in Production. Rate limiting stays on the same actions, and all middleware and application/provider/infrastructure abstractions are retained.
+The Minimal API mapping extensions were replaced by ten `[ApiController]` classes deriving from `ControllerBase`: `ChatController`, `ToolsController`, `ConversationController`, `EngineeringAnalysisController`, `MeetingsController`, `ModelsController`, `JobsController`, `UsageController`, `DiagnosticsController` and `HealthController`. Section 3.1 adds `EmbeddingsController`. They use constructor injection, explicit body/route/query binding, attribute routing and typed responses. All 28 Module 2 method/route combinations remain registered in Development, with 22 in Production; embeddings adds one controller route in both environments. Rate limiting stays on the same actions, and all middleware and application/provider/infrastructure abstractions are retained.
 
 `AddApi` registers `AddControllers`; `Program.cs` calls `MapControllers`. All nine obsolete `Endpoints/*Endpoints.cs` mapping files were removed. Development-only actions are excluded from MVC discovery with a small application-model convention, so they also disappear from production route metadata. SSE is written and flushed directly to the response and remains cancellable and unbuffered.
 
-MVC and HTTP JSON options share the string-enum configuration. A result filter preserves the fixed `application/json` content type for DTO responses regardless of Accept negotiation, while leaving ProblemDetails, raw schema content and SSE untouched. JSON request binding retains application/json and +json media types; text/json remains unsupported as before. Implicit non-nullable required validation is suppressed so that missing/null fields reach the existing explicit validation rules and preserve their `{ error }` envelopes. Automatic model-binding errors retain the Production empty 400 response; unsupported media types retain 415. A narrow optional-query binder preserves the original 400 for empty, whitespace-only or repeated `simulated`/`limit` values, instead of MVC's normal null/first-value conversion. MVC's automatic client-error wrapping is disabled, preserving explicit error and ProblemDetails bodies. Framework-generated Development binding diagnostics now come from MVC; application validation envelopes and Production binding status/body compatibility are regression-tested.
+MVC and HTTP JSON options share the string-enum configuration. A result filter preserves the fixed `application/json` content type for DTO responses regardless of Accept negotiation, while leaving ProblemDetails, raw schema content and SSE untouched. JSON request binding retains application/json and +json media types; text/json remains unsupported as before. Implicit non-nullable required validation is suppressed so that missing/null fields reach the existing explicit validation rules and preserve their `{ error }` envelopes, except the explicitly updated engineering-analysis ValidationProblemDetails contract. Automatic model-binding errors retain the Production empty 400 response; unsupported media types retain 415. A narrow optional-query binder preserves the original 400 for empty, whitespace-only or repeated `simulated`/`limit` values, instead of MVC's normal null/first-value conversion. MVC's automatic client-error wrapping is disabled, preserving explicit error and ProblemDetails bodies. Framework-generated Development binding diagnostics now come from MVC; application validation envelopes and Production binding status/body compatibility are regression-tested.
 
 The checkout previously had no Swagger/Scalar UI or OpenAPI generation. The migration adds only the built-in `Microsoft.AspNetCore.OpenApi` .NET 10 package and the Development-only `/openapi/v1.json` document. No UI package is required. Controller response attributes describe typed success/error results and the SSE `text/event-stream` event payload. Tests generate the document and check routes, request/response schemas, string enums and streaming metadata. This follows [ASP.NET Core's built-in OpenAPI support](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/openapi/aspnetcore-openapi?view=aspnetcore-10.0).
 
@@ -101,7 +299,7 @@ Tools are bounded to five model calls and eight executions. Assistant tool-use m
 
 **Tool:** add its neutral description/schema in `EngineeringToolDefinitions`, implement its operational behavior in Infrastructure/Tools and add dispatch/argument validation in `EngineeringToolExecutor`. Maintain the same tool name across these locations, return a result for the originating tool-use ID and test invalid arguments, cancellation and bounded interaction. AWS-specific conversion remains unchanged.
 
-Project boundaries allow later embedding, retrieval or evaluation abstractions to be added without coupling application use cases to AWS. Those capabilities are not implemented here.
+Provider-neutral embeddings, cosine comparison, PostgreSQL/pgvector storage and semantic-search indexing/query endpoints are implemented. Evaluation capabilities remain unimplemented.
 
 ## Configuration and local startup
 
@@ -137,6 +335,12 @@ JSON uses the existing web/camel-case serialization and string enum names. Valid
 |---|---|
 | `GET /health` | → `{ status }` |
 | `POST /api/ai/chat` | `{ prompt }` → `ChatResponse` (response, modelId, token counts, latencyMs, stopReason) |
+| `POST /v1/embeddings` | `{ text }` → `EmbeddingResponse` (modelId, dimensions, inputTokens, durationMs, embedding) |
+| `POST /api/embeddings` | Generation alias with the same contract as `/v1/embeddings` |
+| `POST /api/embeddings/compare`, `POST /v1/embeddings/compare` | `{ text1, text2 }` → `{ cosineSimilarity, cosineDistance, dimensions }` |
+| `POST /api/semantic-search/documents` | `{ id, title, content }` → `{ id, title, indexed }` |
+| `POST /api/semantic-search/search` | `{ query, topK?, minimumScore? }` → `SemanticSearchResponse` |
+| `POST /api/search/keyword` | `{ query, topK?, filters? }` → `KeywordSearchResponse` with lexical scores, ranks, metadata and sources |
 | `POST /api/ai/chat/stream` | `{ prompt }` → SSE `ChatStreamEvent`: delta, stop, usage, completed/error |
 | `POST /api/ai/chat/cached` | `{ prompt }` → `{ response, cached }` |
 | `POST /api/ai/chat/tools` | `{ message }` → `ToolChatResponse` with tool execution results and token counts |
@@ -164,7 +368,7 @@ JSON uses the existing web/camel-case serialization and string enum names. Valid
 | `POST /api/ai/resilience/simulate/{scenario}` * | → `AiSimulationResult` |
 | `GET /api/debug/meeting-schema` * | → JSON schema |
 
-\* Development-only routes, unchanged. There are 28 route/method combinations in Development and 22 in Production. Authentication remains unchanged. The controller migration adds the Development-only framework documentation route `GET /openapi/v1.json`, separately from these 28 business routes.
+\* Development-only routes, unchanged. There are 35 controller route/method combinations in Development and 29 in Production, plus the two framework health-probe routes in both environments. Authentication remains unchanged. The controller migration adds the Development-only framework documentation route `GET /openapi/v1.json`, separately from the controller routes.
 
 ## Testing
 
@@ -174,7 +378,7 @@ dotnet format EngineeringIntelligence.slnx --no-restore --verify-no-changes
 dotnet publish src/EngineeringIntelligence.Api -c Release -o artifacts/publish
 ```
 
-Controller migration validation: solution build succeeded with **0 warnings and 0 errors**; **100 existing/unit/fake-SDK tests and 67 HTTP integration tests passed (167 total)**. Formatting verification and Release publishing succeeded. Published Development and Production hosts passed health, model catalog, query/header compatibility and OpenAPI availability checks with an unavailable collector and without model calls. Port 5000 already had a listener, which was left untouched; these smoke tests used temporary localhost ports. The application launch profile remains on port 5000. The test runner emitted only the existing artifacts-directory advisory described below.
+Current validation: Release solution build succeeded with **0 warnings and 0 errors**; **234 unit/fake-SDK tests and 150 integration tests passed (384 total)** with the opt-in local PostgreSQL connection enabled. Integration coverage includes 134 HTTP tests and 16 live PostgreSQL tests; normal runs explicitly skip those 16 database tests. Section 3.7 adds real full-text syntax/stemming/stop-word tests, exact identifier matching, deterministic ranking/limits, metadata/tenant predicates, real database cancellation, generated-column migration/update checks and an end-to-end 20-document seed/keyword/semantic comparison using fake embeddings. No tests call AWS. Migration 005 was applied locally and verified to preserve all six existing documents, contents, embeddings, metadata and vector indexes. Postman JSON/seed-script syntax were checked; live Bedrock seeding, Postman UI execution, live Grafana delivery and production authentication remain manual/unverified. Existing correlation, resilience, vector search and Module 2 tests remain. The launch profile stays on port 5000.
 
 Tests use fake AI providers or an overridden AWS client with dummy credentials. They do not contact Bedrock, require real AWS credentials or incur model charges. Coverage includes workflow stage counts/concurrency/cancellation, provider/tool mapping, retry/fallback/capacity/budget accounting, streaming cancellation and non-replay, JSON validation, prompt escaping, conversation isolation/trimming, routing, DI, route inventory and HTTP contracts. HTTP tests omit background/exporter hosted services; worker behavior is covered separately in the existing fake-SDK tests.
 
@@ -182,7 +386,7 @@ Tests use fake AI providers or an overridden AWS client with dummy credentials. 
 
 Keep the existing Docker collector/Grafana/Loki/Tempo/Prometheus container running with its current volumes and dashboards. This repository does not contain its compose file, so the refactor does not create or replace that container. The API exports logs, metrics and traces to **`http://localhost:4318`** using **HTTP/protobuf**. Set `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_PROTOCOL` to override it. The launch profile previously used 4317/gRPC and now matches the requested 4318 endpoint. The service name remains `engineering-intelligence-api`.
 
-In Grafana, use the existing Prometheus data source for the `ai.invocations`, `ai.operations`, `ai.operation.duration`, `ai.tokens.input`, `ai.tokens.output`, `ai.cost.usd`, `ai.retries`, `ai.fallbacks`, budget/rate/concurrency counters and concurrency gauges (Prometheus may normalize dots to underscores). Use Tempo to inspect `EngineeringIntelligence.AI` spans and retry/fallback events. Use Loki for structured operation logs and correlate via trace ID and `X-Correlation-ID`. The correlation ID is a log/span field, never a metric dimension. Collector unavailability does not block application startup; exporter delivery remains best effort.
+In Grafana, use the existing Prometheus data source for the `ai.invocations`, `ai.operations`, `ai.operation.duration`, `ai.model.calls`, `ai.model.failures`, `ai.model.latency`, `ai.tokens.input`, `ai.tokens.output`, `ai.cost.usd`, `ai.retries`, `ai.fallbacks`, budget/rate/concurrency counters and concurrency gauges (Prometheus may normalize dots to underscores). Use Tempo to inspect `EngineeringIntelligence.AI` spans and retry/fallback events. Use Loki for structured operation logs and correlate via trace ID and `X-Correlation-ID`. The correlation ID is a log/span field, never a metric dimension. Collector unavailability does not block application startup; exporter delivery remains best effort.
 
 ## Design decisions, changes and remaining debt
 
@@ -199,8 +403,8 @@ In Grafana, use the existing Prometheus data source for the `ai.invocations`, `a
 
 Use the existing collection against `http://localhost:5000`; no collection file was present in this checkout. Live AI requests incur normal charges; run those manually only in your configured AWS environment.
 
-- [ ] Health returns 200 and chat retains all response fields; caller correlation IDs are echoed.
-- [ ] Blank/oversized input and invalid modes/prompt versions return the existing 400 envelopes.
+- [ ] Legacy health retains its JSON response; live/ready probes return their plain-text status without model calls. Chat retains all response fields; caller correlation IDs are echoed, and ProblemDetails include the trace ID.
+- [ ] Engineering analysis returns field-based ValidationProblemDetails for missing/oversized transcripts or invalid modes; the maximum transcript length is 50,000. Other validation envelopes are retained.
 - [ ] Engineering Single/Chained/Parallel return 1/2/4 logical model calls and the expected stage order.
 - [ ] Meeting v1/v2 summaries and structured v3 extraction retain their formats; invalid structured output gets at most one repair.
 - [ ] Streaming emits delta/stop/usage/completed; disconnect releases capacity; partial output is never replayed.

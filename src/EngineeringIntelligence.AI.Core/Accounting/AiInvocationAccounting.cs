@@ -13,6 +13,7 @@ public sealed class AiInvocationAccounting(AiUsageLedger ledger, AiOperationObse
     public sealed class Attempt(AiUsageLedger ledger, Guid reservation, AiOperationScope operation) : IDisposable
     {
         private bool _completed;
+        private bool _disposed;
         public void Complete(int? inputTokens, int? outputTokens)
         {
             if (_completed || inputTokens is null || outputTokens is null) return;
@@ -20,9 +21,13 @@ public sealed class AiInvocationAccounting(AiUsageLedger ledger, AiOperationObse
             _completed = true;
         }
         public void Fail(Exception exception, CancellationToken cancellationToken)
-            => operation.Fail(exception, cancellationToken);
+        {
+            operation.Fail(exception, cancellationToken);
+        }
         public void Dispose()
         {
+            if (_disposed) return;
+            _disposed = true;
             if (!_completed) ledger.MarkUnknown(reservation);
             operation.Dispose();
         }

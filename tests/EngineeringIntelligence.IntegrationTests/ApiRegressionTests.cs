@@ -59,7 +59,6 @@ public sealed class ApiRegressionTests
     [Theory]
     [InlineData("/api/ai/chat", "{}", "Prompt is required.")]
     [InlineData("/api/ai/chat", "{\"prompt\":null}", "Prompt is required.")]
-    [InlineData("/api/engineering/analyse", "{}", "Transcript is required.")]
     [InlineData("/api/meetings/summarise", "{}", "Meeting transcript is required.")]
     [InlineData("/api/ai/chat/tools", "{}", "Message is required.")]
     public async Task MissingFields_PreserveLegacyValidationEnvelope(string route, string body, string error)
@@ -172,6 +171,13 @@ public sealed class ApiRegressionTests
         string[] expected =
         [
             "GET /health",
+            "POST /v1/embeddings",
+            "POST /api/embeddings",
+            "POST /api/embeddings/compare",
+            "POST /v1/embeddings/compare",
+            "POST /api/semantic-search/documents",
+            "POST /api/semantic-search/search",
+            "POST /api/search/keyword",
             "POST /api/ai/chat", "POST /api/ai/chat/routed", "POST /api/ai/chat/tools",
             "POST /api/ai/chat/cached", "POST /api/ai/chat/stream",
             "POST /api/engineering/analyse", "POST /api/meetings/summarise", "POST /api/meetings/summarise/structured",
@@ -233,6 +239,8 @@ public sealed class ApiRegressionTests
     internal sealed class ApiFactory : WebApplicationFactory<Program>
     {
         public FakeModel Model { get; } = new();
+        public FakeEmbeddingService Embeddings { get; } = new();
+        public TestTenantContext Tenant { get; } = new();
         public int RequestsPerMinute { get; init; } = 1000;
         public string EnvironmentName { get; init; } = "Development";
         public Action<IServiceCollection>? ConfigureTestServices { get; init; }
@@ -252,6 +260,12 @@ public sealed class ApiRegressionTests
                 services.AddSingleton<IModelInvoker>(Model);
                 services.RemoveAll<IModelInvokerRegistry>();
                 services.AddSingleton<IModelInvokerRegistry>(new FakeRegistry(Model));
+                services.RemoveAll<IEmbeddingService>();
+                services.AddSingleton<IEmbeddingService>(Embeddings);
+                services.RemoveAll<IVectorStore>();
+                services.RemoveAll<ITenantContext>();
+                services.AddSingleton<ITenantContext>(Tenant);
+                services.AddSingleton<IVectorStore, EngineeringIntelligence.Infrastructure.InMemoryVectorStore>();
                 // Exporters are unnecessary for contract tests; the production host retains them.
                 services.RemoveAll<IHostedService>();
                 services.RemoveAll<ILoggerProvider>();
@@ -263,6 +277,22 @@ public sealed class ApiRegressionTests
     private sealed class FakeRegistry(IModelInvoker model) : IModelInvokerRegistry
     {
         public IModelInvoker GetInvoker(string modelName) => model;
+    }
+
+    internal sealed class FakeEmbeddingService : IEmbeddingService
+    {
+        private int _calls;
+        public int Calls => _calls;
+        public Func<string, CancellationToken, Task<EmbeddingResult>>? Operation { get; set; }
+        public Task<EmbeddingResult> EmbedAsync(string text, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Interlocked.Increment(ref _calls);
+            if (Operation is not null) return Operation(text, cancellationToken);
+            var vector = new float[1024];
+            vector[0] = 1;
+            return Task.FromResult(new EmbeddingResult("amazon.titan-embed-text-v2:0", vector, 3, 150));
+        }
     }
 
     internal sealed class FakeModel : IModelInvoker

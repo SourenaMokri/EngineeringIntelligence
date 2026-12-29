@@ -2,10 +2,10 @@ using System.Diagnostics;
 
 namespace EngineeringIntelligence.AI.Core;
 
-public sealed class AiOperationObserver(ILogger<AiOperationObserver> logger)
+public sealed class AiOperationObserver(ILogger<AiOperationObserver> logger, AiMetrics metrics)
 {
     public AiOperationScope Begin(string operationType, string operationName, bool simulated)
-        => new(operationType, operationName, simulated, logger);
+        => new(operationType, operationName, simulated, logger, metrics);
 
     public async Task<T> ObserveAsync<T>(string operationType, string operationName, bool simulated,
         Func<CancellationToken, Task<T>> operation, CancellationToken cancellationToken)
@@ -27,12 +27,17 @@ public sealed class AiOperationScope : IDisposable
     private readonly bool _simulated;
     private readonly ILogger _logger;
     private readonly Activity? _activity;
+    private readonly AiMetrics _metrics;
     private readonly long _started = Stopwatch.GetTimestamp();
     private string _status = "success";
+    private bool _disposed;
 
-    internal AiOperationScope(string type, string name, bool simulated, ILogger logger)
+    public Activity? Activity => _activity;
+
+    internal AiOperationScope(string type, string name, bool simulated, ILogger logger, AiMetrics metrics)
     {
         (_type, _name, _simulated, _logger) = (type, name, simulated, logger);
+        _metrics = metrics;
         _activity = AiTelemetry.ActivitySource.StartActivity($"ai.{type}.{name}");
         _activity?.SetTag("ai.operation.type", type);
         _activity?.SetTag("ai.operation.name", name);
@@ -49,7 +54,15 @@ public sealed class AiOperationScope : IDisposable
 
     public void Dispose()
     {
+        if (_disposed) return;
+        _disposed = true;
         var duration = Stopwatch.GetElapsedTime(_started);
+        if (_type == "model")
+        {
+            if (_status == "cancelled") _metrics.RecordCancellation(_name, duration.TotalMilliseconds, _simulated);
+            else if (_status == "failure") _metrics.RecordFailure(_name, duration.TotalMilliseconds, _simulated);
+            else _metrics.RecordSuccess(_name, duration.TotalMilliseconds, _simulated);
+        }
         var tags = new TagList
         {
             { "operation_type", _type }, { "operation_name", _name },

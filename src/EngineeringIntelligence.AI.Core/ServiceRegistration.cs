@@ -84,6 +84,7 @@ public static class ServiceRegistration
         services.AddSingleton<ModelRouter>();
         services.AddSingleton<AiCostCalculator>();
         services.AddSingleton<AiOperationObserver>();
+        services.AddSingleton<AiMetrics>();
         services.AddSingleton<AiUsageLedger>();
         services.AddSingleton<AiResiliencePipeline>();
         services.AddSingleton<StructuredOutputParser>();

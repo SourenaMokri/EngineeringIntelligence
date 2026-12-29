@@ -1,0 +1,124 @@
+using System.Diagnostics;
+using System.Text.Json;
+using Amazon.BedrockRuntime;
+using Amazon.BedrockRuntime.Model;
+using Amazon.Runtime;
+using EngineeringIntelligence.AI.Core;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+
+namespace EngineeringIntelligence.AI.Bedrock;
+
+public sealed class TitanEmbeddingService(
+    IAmazonBedrockRuntime bedrockRuntime,
+    IOptions<BedrockOptions> options,
+    [FromKeyedServices(ServiceRegistration.EmbeddingPipelineKey)] AiResiliencePipeline pipeline,
+    AiConcurrencyLimiter concurrency,
+    AiOperationObserver observer,
+    ILogger<TitanEmbeddingService> logger) : IEmbeddingService
+{
+    private const double NormalizationTolerance = 0.001;
+    private readonly BedrockOptions _options = options.Value;
+
+    public async Task<EmbeddingResult> EmbedAsync(string text, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        if (text.Length > 50_000)
+            throw new ArgumentException("Embedding input exceeds 50,000 characters.", nameof(text));
+
+        var stopwatch = Stopwatch.StartNew();
+        using var operation = observer.Begin("embedding", "generate", simulated: false);
+        operation.Activity?.SetTag("gen_ai.request.model", _options.EmbeddingModel);
+        operation.Activity?.SetTag("ai.embedding.dimensions", _options.EmbeddingDimensions);
+        AiTelemetry.RecordInvocation(_options.EmbeddingModel, streaming: false);
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var payload = JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                inputText = text,
+                dimensions = _options.EmbeddingDimensions,
+                normalize = _options.NormalizeEmbeddings
+            });
+            var result = await pipeline.ExecuteAsync(
+                ct => InvokeAttemptAsync(payload, ct, cancellationToken),
+                cancellationToken,
+                modelId: _options.EmbeddingModel,
+                acquireAttemptLease: async ct => await concurrency.AcquireAsync(ct));
+
+            stopwatch.Stop();
+            operation.Activity?.SetTag("gen_ai.usage.input_tokens", result.InputTextTokenCount);
+            operation.Activity?.SetTag("ai.embedding.success", true);
+            operation.Activity?.SetStatus(ActivityStatusCode.Ok);
+            logger.LogInformation(
+                "Generated embedding using {ModelId} with {Dimensions} dimensions and {InputTokens} input tokens in {DurationMs} ms",
+                _options.EmbeddingModel, result.Embedding.Length, result.InputTextTokenCount, stopwatch.ElapsedMilliseconds);
+            return new EmbeddingResult(_options.EmbeddingModel, result.Embedding, result.InputTextTokenCount, stopwatch.ElapsedMilliseconds);
+        }
+        catch (Exception exception)
+        {
+            operation.Fail(exception, cancellationToken);
+            operation.Activity?.SetTag("ai.embedding.success", false);
+            throw;
+        }
+        finally
+        {
+            operation.Activity?.SetTag("ai.embedding.duration_ms", stopwatch.Elapsed.TotalMilliseconds);
+        }
+    }
+
+    private async Task<TitanEmbeddingResponse> InvokeAttemptAsync(byte[] payload, CancellationToken attemptToken, CancellationToken callerToken)
+    {
+        using var operation = observer.Begin("model", _options.EmbeddingModel, simulated: false);
+        try
+        {
+            // A fresh stream is required for every retry; an SDK attempt consumes it.
+            using var requestBody = new MemoryStream(payload, writable: false);
+            var request = new InvokeModelRequest
+            {
+                ModelId = _options.EmbeddingModel,
+                ContentType = "application/json",
+                Accept = "application/json",
+                Body = requestBody
+            };
+            InvokeModelResponse response;
+            try { response = await bedrockRuntime.InvokeModelAsync(request, attemptToken); }
+            catch (AmazonServiceException exception) { throw BedrockExceptionMapper.Map(exception); }
+
+            using var responseBody = response.Body ?? throw new InvalidDataException("Bedrock returned an empty response body.");
+            var result = await JsonSerializer.DeserializeAsync<TitanEmbeddingResponse>(responseBody, cancellationToken: attemptToken)
+                ?? throw new InvalidDataException("Bedrock returned an empty response.");
+            if (result.InputTextTokenCount < 0) throw new InvalidDataException("Bedrock returned an invalid input token count.");
+
+            // Titan has no configured price in the chat ledger. Record known tokens
+            // once without inventing a cost estimate or altering Module 2 budgets.
+            AiTelemetry.RecordUsage(_options.EmbeddingModel, result.InputTextTokenCount, 0, estimatedCostUsd: null, simulated: false);
+            operation.Activity?.SetTag("ai.embedding.dimensions", result.Embedding?.Length ?? 0);
+            ValidateVector(result.Embedding);
+            return result;
+        }
+        catch (Exception exception)
+        {
+            operation.Fail(exception, callerToken);
+            if (exception is JsonException or InvalidDataException)
+                throw new AiProviderException(AiProviderFailure.InvalidResponse, exception);
+            throw;
+        }
+    }
+
+    private void ValidateVector(float[]? embedding)
+    {
+        if (embedding is not { Length: > 0 }) throw new InvalidDataException("Bedrock returned an empty embedding.");
+        if (embedding.Length != _options.EmbeddingDimensions)
+            throw new InvalidDataException($"Expected {_options.EmbeddingDimensions} dimensions but received {embedding.Length}.");
+
+        var squaredMagnitude = 0d;
+        foreach (var value in embedding)
+        {
+            if (!float.IsFinite(value)) throw new InvalidDataException("Embedding contains invalid numerical values.");
+            squaredMagnitude += (double)value * value;
+        }
+        if (_options.NormalizeEmbeddings && Math.Abs(Math.Sqrt(squaredMagnitude) - 1d) > NormalizationTolerance)
+            throw new InvalidDataException("Embedding magnitude is not approximately one.");
+    }
+}

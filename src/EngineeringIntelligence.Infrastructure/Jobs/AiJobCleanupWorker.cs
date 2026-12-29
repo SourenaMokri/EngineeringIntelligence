@@ -15,22 +15,29 @@ public sealed class AiJobCleanupWorker(
         using var timer = new PeriodicTimer(
             TimeSpan.FromMinutes(1));
 
-        while (await timer.WaitForNextTickAsync(
-            stoppingToken))
+        try
         {
-            var retentionMinutes = Math.Max(
-                1,
-                options.Value.RetentionMinutes);
-
-            var removed = store.RemoveExpired(
-                TimeSpan.FromMinutes(retentionMinutes));
-
-            if (removed > 0)
+            while (await timer.WaitForNextTickAsync(
+                stoppingToken))
             {
-                logger.LogInformation(
-                    "Removed {Count} expired AI jobs",
-                    removed);
+                var retentionMinutes = Math.Max(
+                    1,
+                    options.Value.RetentionMinutes);
+
+                var removed = store.RemoveExpired(
+                    TimeSpan.FromMinutes(retentionMinutes));
+
+                if (removed > 0)
+                {
+                    logger.LogInformation(
+                        "Removed {Count} expired AI jobs",
+                        removed);
+                }
             }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // Cancellation of the timer is expected when the host shuts down.
         }
     }
 }

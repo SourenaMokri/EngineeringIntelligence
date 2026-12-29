@@ -9,6 +9,8 @@ namespace EngineeringIntelligence.AI.Bedrock;
 
 public static class ServiceRegistration
 {
+    internal const string EmbeddingPipelineKey = "bedrock-titan-embeddings";
+
     public static IServiceCollection AddBedrockProvider(this IServiceCollection services, IConfiguration configuration)
     {
         services
@@ -20,6 +22,12 @@ public static class ServiceRegistration
             .Validate(
                 options => !string.IsNullOrWhiteSpace(options.ChatModel),
                 "Bedrock model is required.")
+            .Validate(
+                options => options.EmbeddingDimensions is 256 or 512 or 1024,
+                "Bedrock embedding dimensions must be 256, 512 or 1024.")
+            .Validate(
+                options => !string.IsNullOrWhiteSpace(options.EmbeddingModel),
+                "Bedrock embedding model is required.")
             .ValidateOnStart();
         services.AddSingleton<IAmazonBedrockRuntime>(sp =>
         {
@@ -35,6 +43,9 @@ public static class ServiceRegistration
         services.AddSingleton<IModelInvoker, BedrockModelInvoker>();
         services.AddSingleton<ModelInvokerRegistry>();
         services.AddSingleton<IModelInvokerRegistry>(sp => sp.GetRequiredService<ModelInvokerRegistry>());
+        services.AddKeyedSingleton<AiResiliencePipeline>(EmbeddingPipelineKey, (sp, _) => new AiResiliencePipeline(
+            sp.GetRequiredService<IOptions<AiResilienceOptions>>(), sp.GetRequiredService<ILogger<AiResiliencePipeline>>()));
+        services.AddScoped<IEmbeddingService, TitanEmbeddingService>();
         return services;
     }
 }
