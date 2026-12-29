@@ -25,7 +25,7 @@ public sealed class ControllerMigrationTests
         var endpoints = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
             .Where(x => !x.RoutePattern.RawText!.StartsWith("/openapi/", StringComparison.Ordinal)
                 && x.RoutePattern.RawText is not ("/health/live" or "/health/ready")).ToArray();
-        Assert.Equal(34, endpoints.Length);
+        Assert.Equal(35, endpoints.Length);
         using var scope = factory.Services.CreateScope();
         foreach (var endpoint in endpoints)
         {
@@ -37,7 +37,7 @@ public sealed class ControllerMigrationTests
         }
         var keys = endpoints.SelectMany(x => x.Metadata.GetMetadata<HttpMethodMetadata>()!.HttpMethods
             .Select(method => $"{method} {x.RoutePattern.RawText}"));
-        Assert.Equal(34, keys.Distinct().Count());
+        Assert.Equal(35, keys.Distinct().Count());
         Assert.Equal(0, factory.Model.Calls);
     }
 
@@ -57,6 +57,7 @@ public sealed class ControllerMigrationTests
     [InlineData("v1/embeddings/compare", true)]
     [InlineData("api/semantic-search/documents", true)]
     [InlineData("api/semantic-search/search", true)]
+    [InlineData("api/search/keyword", true)]
     [InlineData("api/ai/routing/simulate-fallback", false)]
     [InlineData("api/ai/routing/preview", false)]
     public void RateLimitMetadata_PreservesPolicies(string path, bool limited)
@@ -79,7 +80,7 @@ public sealed class ControllerMigrationTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var document = await response.Content.ReadFromJsonAsync<JsonElement>();
         var paths = document.GetProperty("paths");
-        Assert.Equal(34, paths.EnumerateObject().Sum(x => x.Value.EnumerateObject().Count()));
+        Assert.Equal(35, paths.EnumerateObject().Sum(x => x.Value.EnumerateObject().Count()));
         var chat = paths.GetProperty("/api/ai/chat").GetProperty("post");
         Assert.True(chat.GetProperty("requestBody").GetProperty("required").GetBoolean());
         Assert.True(chat.GetProperty("requestBody").GetProperty("content").TryGetProperty("application/json", out _));
@@ -106,8 +107,8 @@ public sealed class ControllerMigrationTests
         await using var factory = new ApiFactory { EnvironmentName = "Production" };
         using var client = factory.CreateClient();
         var endpoints = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>().ToArray();
-        Assert.Equal(28, endpoints.Count(x => x.Metadata.GetMetadata<ControllerActionDescriptor>() is not null));
-        Assert.Equal(30, endpoints.Length);
+        Assert.Equal(29, endpoints.Count(x => x.Metadata.GetMetadata<ControllerActionDescriptor>() is not null));
+        Assert.Equal(31, endpoints.Length);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/openapi/v1.json")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/ai/routing/simulate-fallback", new { message = "hello" })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync("/api/ai/resilience/simulate/success", null)).StatusCode);

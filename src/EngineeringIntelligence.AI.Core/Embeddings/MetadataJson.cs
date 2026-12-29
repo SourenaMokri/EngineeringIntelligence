@@ -23,10 +23,13 @@ public static class MetadataJson
     public static void Validate(DocumentMetadata? metadata)
     {
         if (metadata is null) return;
-        var fields = new[] { metadata.Department, metadata.Environment, metadata.Category, metadata.DocumentType, metadata.Technology, metadata.Severity };
+        var fields = new[] { metadata.Department, metadata.Environment, metadata.Category, metadata.DocumentType, metadata.Technology, metadata.Severity, metadata.Service, metadata.Team };
         if (fields.Any(value => value is not null && (string.IsNullOrWhiteSpace(value) || value.Length > 100))
             || metadata.Tags is { Count: > 20 }
-            || metadata.Tags?.Any(value => string.IsNullOrWhiteSpace(value) || value.Length > 100) == true)
+            || metadata.Tags?.Any(value => string.IsNullOrWhiteSpace(value) || value.Length > 100) == true
+            || metadata.ErrorCodes is { Count: > 20 }
+            || metadata.ErrorCodes?.Any(value => string.IsNullOrWhiteSpace(value) || DocumentIdentifiers.ExactCode(value) != value) == true
+            || metadata.Source is not null && (string.IsNullOrWhiteSpace(metadata.Source) || metadata.Source.Length > 1000))
             throw new InvalidMetadataException();
     }
 

@@ -2,6 +2,37 @@
 
 A .NET 10 modular monolith for Applied AI Engineering Module 2, Sections 2.1–2.14, and Module 3 embeddings and semantic search. The ASP.NET Core controller-based API remains the only deployable application and runs on port **5000**. Amazon Nova Micro, the existing AWS credential chain, in-memory conversation/job storage and the external Docker observability stack are retained. Vector documents use PostgreSQL with pgvector.
 
+## Module 3.7: PostgreSQL full-text keyword search
+
+`POST http://localhost:5000/api/search/keyword` adds English PostgreSQL full-text
+retrieval beside the existing semantic search. It uses a stored generated
+`vector_documents.search_vector` and GIN index, websearch_to_tsquery, @@ and ts_rank_cd,
+with relevance descending and deterministic ID ordering. ts_rank_cd is cover-density
+ranking, **not BM25 or cosine similarity**. No Bedrock/embedding model is called by
+keyword retrieval. Query/limit validation, tenant isolation, metadata filtering,
+cancellation, rate limiting and existing OpenTelemetry remain in place.
+
+There is no separate chunk table in this checkout; each vector_documents row is one
+retrieval unit, so chunkId and documentId both use its existing id. New optional
+metadata fields service/team/source/errorCodes support engineering identifiers and
+source references. Ingestion deterministically extracts recognized error codes;
+whole-code queries select exact structured identifiers separately from linguistic
+matching. Existing metadata is not rewritten by the migration. Semantic ingestion
+still embeds only title/newline/content. No hybrid search, RRF or reranking is added.
+
+Apply `database/migrations/005-keyword-search.up.sql` after 003/004, restart the API,
+and optionally run `powershell -File scripts/Seed-Section37.ps1` to seed 20 development
+documents through the existing ingestion endpoint. **Initial/forced live seeding
+and semantic comparisons call Bedrock; keyword requests do not.** Repeat seeding skips
+existing seed IDs unless -Force is specified. Existing documents become linguistically
+searchable automatically when migration 005 populates the generated column.
+
+Import the Section-3.7 Postman collection/environment under `postman/` for keyword
+syntax, identifiers, filters, validation and equivalent semantic examples. See the
+[Section 3.7 README](docs/section-3.7/README.md) for configuration, migration/rollback,
+response contracts, pgAdmin SQL, EXPLAIN ANALYZE, exact identifier behavior, metrics,
+traces and testing instructions.
+
 ## Module 3.6: Metadata filtering and tenant-scoped search
 
 Document ingestion optionally accepts `metadata`; semantic search optionally accepts
@@ -309,6 +340,7 @@ JSON uses the existing web/camel-case serialization and string enum names. Valid
 | `POST /api/embeddings/compare`, `POST /v1/embeddings/compare` | `{ text1, text2 }` → `{ cosineSimilarity, cosineDistance, dimensions }` |
 | `POST /api/semantic-search/documents` | `{ id, title, content }` → `{ id, title, indexed }` |
 | `POST /api/semantic-search/search` | `{ query, topK?, minimumScore? }` → `SemanticSearchResponse` |
+| `POST /api/search/keyword` | `{ query, topK?, filters? }` → `KeywordSearchResponse` with lexical scores, ranks, metadata and sources |
 | `POST /api/ai/chat/stream` | `{ prompt }` → SSE `ChatStreamEvent`: delta, stop, usage, completed/error |
 | `POST /api/ai/chat/cached` | `{ prompt }` → `{ response, cached }` |
 | `POST /api/ai/chat/tools` | `{ message }` → `ToolChatResponse` with tool execution results and token counts |
@@ -336,7 +368,7 @@ JSON uses the existing web/camel-case serialization and string enum names. Valid
 | `POST /api/ai/resilience/simulate/{scenario}` * | → `AiSimulationResult` |
 | `GET /api/debug/meeting-schema` * | → JSON schema |
 
-\* Development-only routes, unchanged. There are 34 controller route/method combinations in Development and 28 in Production, plus the two framework health-probe routes in both environments. Authentication remains unchanged. The controller migration adds the Development-only framework documentation route `GET /openapi/v1.json`, separately from the controller routes.
+\* Development-only routes, unchanged. There are 35 controller route/method combinations in Development and 29 in Production, plus the two framework health-probe routes in both environments. Authentication remains unchanged. The controller migration adds the Development-only framework documentation route `GET /openapi/v1.json`, separately from the controller routes.
 
 ## Testing
 
@@ -346,7 +378,7 @@ dotnet format EngineeringIntelligence.slnx --no-restore --verify-no-changes
 dotnet publish src/EngineeringIntelligence.Api -c Release -o artifacts/publish
 ```
 
-Current validation: Release solution build succeeded with **0 warnings and 0 errors**; **215 unit/fake-SDK tests and 133 integration tests passed (348 total)** with the opt-in local PostgreSQL connection enabled. Integration coverage includes 123 HTTP tests and ten live pgvector tests. Normal database-independent runs explicitly skip those ten database tests. Coverage includes metadata/filter validation and serialization, AND/all-tags matching, empty/no-match results, minimum scores, tenant isolation/overwrite prevention, production lab-tenant rejection, iterative/ef_search setting isolation, migration preservation/guarded rollback, safe vector/embedding telemetry and previous API contracts. The Section 3.5 20,000-vector benchmark and cleanup were previously executed locally; all six application documents remain and their embeddings were verified unchanged by migration 004. Tests never call real model services. Grafana UI/live collector delivery and a production authenticated tenant resolver were not verified/implemented by these sections; emitted metrics and activities were verified by listeners. The existing test-runner artifacts-directory advisory is unchanged. The launch profile remains on port 5000.
+Current validation: Release solution build succeeded with **0 warnings and 0 errors**; **234 unit/fake-SDK tests and 150 integration tests passed (384 total)** with the opt-in local PostgreSQL connection enabled. Integration coverage includes 134 HTTP tests and 16 live PostgreSQL tests; normal runs explicitly skip those 16 database tests. Section 3.7 adds real full-text syntax/stemming/stop-word tests, exact identifier matching, deterministic ranking/limits, metadata/tenant predicates, real database cancellation, generated-column migration/update checks and an end-to-end 20-document seed/keyword/semantic comparison using fake embeddings. No tests call AWS. Migration 005 was applied locally and verified to preserve all six existing documents, contents, embeddings, metadata and vector indexes. Postman JSON/seed-script syntax were checked; live Bedrock seeding, Postman UI execution, live Grafana delivery and production authentication remain manual/unverified. Existing correlation, resilience, vector search and Module 2 tests remain. The launch profile stays on port 5000.
 
 Tests use fake AI providers or an overridden AWS client with dummy credentials. They do not contact Bedrock, require real AWS credentials or incur model charges. Coverage includes workflow stage counts/concurrency/cancellation, provider/tool mapping, retry/fallback/capacity/budget accounting, streaming cancellation and non-replay, JSON validation, prompt escaping, conversation isolation/trimming, routing, DI, route inventory and HTTP contracts. HTTP tests omit background/exporter hosted services; worker behavior is covered separately in the existing fake-SDK tests.
 

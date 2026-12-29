@@ -14,6 +14,7 @@ public static class ServiceRegistration
         services.AddScoped<IEngineeringAnalysisWorkflow, EngineeringAnalysisWorkflow>();
         services.AddScoped<IEmbeddingComparisonService, EmbeddingComparisonService>();
         services.AddScoped<ISemanticSearchService, SemanticSearchService>();
+        services.AddScoped<IKeywordSearchService, KeywordSearchService>();
         services.AddScoped<IMeetingSummaryService, MeetingSummaryService>();
         services.AddScoped<StructuredMeetingService>();
         services.AddSingleton<MeetingSummaryValidator>();

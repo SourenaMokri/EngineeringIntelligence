@@ -177,6 +177,7 @@ public sealed class ApiRegressionTests
             "POST /v1/embeddings/compare",
             "POST /api/semantic-search/documents",
             "POST /api/semantic-search/search",
+            "POST /api/search/keyword",
             "POST /api/ai/chat", "POST /api/ai/chat/routed", "POST /api/ai/chat/tools",
             "POST /api/ai/chat/cached", "POST /api/ai/chat/stream",
             "POST /api/engineering/analyse", "POST /api/meetings/summarise", "POST /api/meetings/summarise/structured",

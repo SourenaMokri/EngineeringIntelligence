@@ -1,0 +1,342 @@
+[
+  {
+    "id": "section37-payment-timeout-042",
+    "title": "Payment gateway timeout E-PAY-042",
+    "content": "Engineering knowledge base. Payment gateway timeout E-PAY-042 occurs when the upstream connection deadline expires. Check gateway latency and connection pool saturation.",
+    "metadata": {
+      "department": "Engineering",
+      "service": "payment-service",
+      "environment": "production",
+      "team": "Payments",
+      "documentType": "runbook",
+      "tags": [
+        "section-3.7",
+        "engineering"
+      ],
+      "source": "kb://section-3.7/section37-payment-timeout-042"
+    }
+  },
+  {
+    "id": "section37-payment-timeout-043",
+    "title": "Payment gateway response failure E-PAY-043",
+    "content": "Engineering knowledge base. Payment gateway failure E-PAY-043 indicates the upstream provider closed a response before completion. Inspect response resets and retry budgets.",
+    "metadata": {
+      "department": "Engineering",
+      "service": "payment-service",
+      "environment": "production",
+      "team": "Payments",
+      "documentType": "incident",
+      "tags": [
+        "section-3.7",
+        "engineering"
+      ],
+      "source": "kb://section-3.7/section37-payment-timeout-043"
+    }
+  },
+  {
+    "id": "section37-authentication-401",
+    "title": "Authentication failures HTTP 401",
+    "content": "Engineering knowledge base. Authentication failure HTTP 401 indicates an expired or invalid access token. Verify token expiry and issuer configuration before retrying.",
+    "metadata": {
+      "department": "Engineering",
+      "service": "auth-service",
+      "environment": "production",
+      "team": "Identity",
+      "documentType": "runbook",
+      "tags": [
+        "section-3.7",
+        "engineering"
+      ],
+      "source": "kb://section-3.7/section37-authentication-401"
+    }
+  },
+  {
+    "id": "section37-authorization-403",
+    "title": "Authorization failures HTTP 403",
+    "content": "Engineering knowledge base. Authorization failure HTTP 403 occurs when an authenticated user lacks the required permission. Check role assignments and resource policies.",
+    "metadata": {
+      "department": "Engineering",
+      "service": "auth-service",
+      "environment": "production",
+      "team": "Identity",
+      "documentType": "runbook",
+      "tags": [
+        "section-3.7",
+        "engineering"
+      ],
+      "source": "kb://section-3.7/section37-authorization-403"
+    }
+  },
+  {
+    "id": "section37-null-reference",
+    "title": "NullReferenceException in request handling",
+    "content": "Engineering knowledge base. NullReferenceException occurs when code dereferences a null object. Inspect the exception stack and add appropriate null validation in request handlers.",
+    "metadata": {
+      "department": "Engineering",
+      "service": "api-service",
+      "environment": "production",
+      "team": "Platform",
+      "documentType": "troubleshooting",
+      "tags": [
+        "section-3.7",
+        "engineering"
+      ],
+      "source": "kb://section-3.7/section37-null-reference"
+    }
+  },
+  {
+    "id": "section37-database-timeout",
+    "title": "Database connection timeouts",
+    "content": "Engineering knowledge base. Database connection timeout can result from connection pool exhaustion or unavailable PostgreSQL instances. Inspect active connections and database health.",
+    "metadata": {
+      "department": "Engineering",
+      "service": "database-service",
+      "environment": "production",
+      "team": "Data",
+      "documentType": "runbook",
+      "tags": [
+        "section-3.7",
+        "engineering"
+      ],
+      "source": "kb://section-3.7/section37-database-timeout"
+    }
+  },
+  {
+    "id": "section37-kafka-lag",
+    "title": "Kafka consumer lag",
+    "content": "Engineering knowledge base. Kafka consumer lag grows when message processing is slower than partition production. Check consumer throughput, partition skew and processing errors.",
+    "metadata": {
+      "department": "Engineering",
+      "service": "event-consumer",
+      "environment": "production",
+      "team": "Streaming",
+      "documentType": "runbook",
+      "tags": [
+        "section-3.7",
+        "engineering"
+      ],
+      "source": "kb://section-3.7/section37-kafka-lag"
+    }
+  },
+  {
+    "id": "section37-ecs-deployment",
+    "title": "AWS ECS deployment failures",
+    "content": "Engineering knowledge base. AWS ECS deployment failures often indicate unhealthy tasks, incorrect port mappings or missing permissions. Inspect task events and container health checks.",
+    "metadata": {
+      "department": "Engineering",
+      "service": "deployment-service",
+      "environment": "production",
+      "team": "Platform",
+      "documentType": "runbook",
+      "tags": [
+        "section-3.7",
+        "engineering"
+      ],
+      "source": "kb://section-3.7/section37-ecs-deployment"
+    }
+  },
+  {
+    "id": "section37-dynamodb-throttling",
+    "title": "DynamoDB throttling",
+    "content": "Engineering knowledge base. DynamoDB throttling indicates requests exceeded available capacity. Inspect hot partitions and apply bounded retries with backoff.",
+    "metadata": {
+      "department": "Engineering",
+      "service": "catalog-service",
+      "environment": "production",
+      "team": "Data",
+      "documentType": "runbook",
+      "tags": [
+        "section-3.7",
+        "engineering"
+      ],
+      "source": "kb://section-3.7/section37-dynamodb-throttling"
+    }
+  },
+  {
+    "id": "section37-api-rate-limit",
+    "title": "API rate limiting HTTP 429",
+    "content": "Engineering knowledge base. API rate limiting returns HTTP 429 when clients exceed request budgets. Respect Retry-After and reduce request concurrency.",
+    "metadata": {
+      "department": "Engineering",
+      "service": "api-service",
+      "environment": "production",
+      "team": "Platform",
+      "documentType": "policy",
+      "tags": [
+        "section-3.7",
+        "engineering"
+      ],
+      "source": "kb://section-3.7/section37-api-rate-limit"
+    }
+  },
+  {
+    "id": "section37-password-reset",
+    "title": "Password reset procedures",
+    "content": "Engineering knowledge base. Password reset procedures require a short-lived single-use reset token. Verify ownership, expire previous tokens and notify the account owner after completion.",
+    "metadata": {
+      "department": "Engineering",
+      "service": "auth-service",
+      "environment": "production",
+      "team": "Identity",
+      "documentType": "procedure",
+      "tags": [
+        "section-3.7",
+        "engineering"
+      ],
+      "source": "kb://section-3.7/section37-password-reset"
+    }
+  },
+  {
+    "id": "section37-payment-staging",
+    "title": "Payment gateway timeout in staging",
+    "content": "Engineering knowledge base. Payment gateway timeout in staging may come from a deliberately delayed sandbox provider. Inspect sandbox settings before changing production retry policies.",
+    "metadata": {
+      "department": "Engineering",
+      "service": "payment-service",
+      "environment": "staging",
+      "team": "Payments",
+      "documentType": "runbook",
+      "tags": [
+        "section-3.7",
+        "engineering"
+      ],
+      "source": "kb://section-3.7/section37-payment-staging"
+    }
+  },
+  {
+    "id": "section37-connection-pools",
+    "title": "Database connection pool monitoring",
+    "content": "Engineering knowledge base. Database connection pool monitoring should track wait time, active sessions and idle connections. Long waits can indicate leaked connections.",
+    "metadata": {
+      "department": "Engineering",
+      "service": "database-service",
+      "environment": "staging",
+      "team": "Data",
+      "documentType": "guide",
+      "tags": [
+        "section-3.7",
+        "engineering"
+      ],
+      "source": "kb://section-3.7/section37-connection-pools"
+    }
+  },
+  {
+    "id": "section37-kafka-rebalance",
+    "title": "Kafka consumer partition rebalance",
+    "content": "Engineering knowledge base. Kafka consumer partition rebalance can temporarily pause processing. Review group membership changes and heartbeat intervals before increasing poll timeouts.",
+    "metadata": {
+      "department": "Engineering",
+      "service": "event-consumer",
+      "environment": "staging",
+      "team": "Streaming",
+      "documentType": "guide",
+      "tags": [
+        "section-3.7",
+        "engineering"
+      ],
+      "source": "kb://section-3.7/section37-kafka-rebalance"
+    }
+  },
+  {
+    "id": "section37-ecs-rollback",
+    "title": "AWS ECS deployment rollback",
+    "content": "Engineering knowledge base. AWS ECS deployment rollback restores the previous healthy task definition after health checks fail. Preserve deployment events for investigation.",
+    "metadata": {
+      "department": "Engineering",
+      "service": "deployment-service",
+      "environment": "staging",
+      "team": "Platform",
+      "documentType": "procedure",
+      "tags": [
+        "section-3.7",
+        "engineering"
+      ],
+      "source": "kb://section-3.7/section37-ecs-rollback"
+    }
+  },
+  {
+    "id": "section37-dynamodb-retries",
+    "title": "DynamoDB retry guidance",
+    "content": "Engineering knowledge base. DynamoDB retry guidance recommends exponential backoff with jitter and a bounded retry budget. Avoid immediate synchronized retries after throttling.",
+    "metadata": {
+      "department": "Engineering",
+      "service": "catalog-service",
+      "environment": "staging",
+      "team": "Data",
+      "documentType": "guide",
+      "tags": [
+        "section-3.7",
+        "engineering"
+      ],
+      "source": "kb://section-3.7/section37-dynamodb-retries"
+    }
+  },
+  {
+    "id": "section37-token-expiry",
+    "title": "Authentication token expiry",
+    "content": "Engineering knowledge base. Authentication token expiry causes HTTP 401 responses. Compare service clocks and token expiration timestamps without logging raw credentials.",
+    "metadata": {
+      "department": "Engineering",
+      "service": "auth-service",
+      "environment": "staging",
+      "team": "Identity",
+      "documentType": "troubleshooting",
+      "tags": [
+        "section-3.7",
+        "engineering"
+      ],
+      "source": "kb://section-3.7/section37-token-expiry"
+    }
+  },
+  {
+    "id": "section37-payment-idempotency",
+    "title": "Payment request idempotency",
+    "content": "Engineering knowledge base. Payment request idempotency prevents duplicate charges when clients retry after a network timeout. Persist the idempotency outcome before acknowledging completion.",
+    "metadata": {
+      "department": "Engineering",
+      "service": "payment-service",
+      "environment": "production",
+      "team": "Payments",
+      "documentType": "design",
+      "tags": [
+        "section-3.7",
+        "engineering"
+      ],
+      "source": "kb://section-3.7/section37-payment-idempotency"
+    }
+  },
+  {
+    "id": "section37-api-circuit-breaker",
+    "title": "API circuit breaker recovery",
+    "content": "Engineering knowledge base. API circuit breaker recovery should probe the upstream service gradually after failures. Avoid retry storms while the circuit is open.",
+    "metadata": {
+      "department": "Engineering",
+      "service": "api-service",
+      "environment": "production",
+      "team": "Platform",
+      "documentType": "guide",
+      "tags": [
+        "section-3.7",
+        "engineering"
+      ],
+      "source": "kb://section-3.7/section37-api-circuit-breaker"
+    }
+  },
+  {
+    "id": "section37-password-audit",
+    "title": "Password reset audit controls",
+    "content": "Engineering knowledge base. Password reset audit controls should record completion events without storing reset tokens. Investigate unusual reset frequency and account ownership failures.",
+    "metadata": {
+      "department": "Engineering",
+      "service": "auth-service",
+      "environment": "production",
+      "team": "Security",
+      "documentType": "policy",
+      "tags": [
+        "section-3.7",
+        "engineering"
+      ],
+      "source": "kb://section-3.7/section37-password-audit"
+    }
+  }
+]

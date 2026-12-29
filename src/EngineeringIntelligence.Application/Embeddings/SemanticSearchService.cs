@@ -14,8 +14,9 @@ public sealed class SemanticSearchService(
         MetadataJson.Validate(request.Metadata);
         var tenantId = tenantContext.TenantId;
         var text = $"{request.Title}\n{request.Content}";
+        var metadata = DocumentIdentifiers.Enrich(request.Metadata, text);
         var embedding = await embeddingService.EmbedAsync(text, cancellationToken);
-        var document = new VectorDocument(request.Id, request.Title, request.Content, embedding.Embedding, tenantId, request.Metadata);
+        var document = new VectorDocument(request.Id, request.Title, request.Content, embedding.Embedding, tenantId, metadata);
         await vectorStore.UpsertAsync(document, cancellationToken);
         logger.LogInformation("Indexed document {DocumentId} with {Dimensions} dimensions", request.Id, embedding.Dimensions);
     }

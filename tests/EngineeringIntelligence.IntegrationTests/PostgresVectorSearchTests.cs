@@ -18,7 +18,7 @@ public sealed class PostgresFactAttribute : FactAttribute
     }
 }
 
-public sealed class PostgresVectorSearchTests : IAsyncLifetime
+public sealed partial class PostgresVectorSearchTests : IAsyncLifetime
 {
     private readonly string _schema = "vector_search_tests_" + Guid.NewGuid().ToString("N");
     private NpgsqlDataSource _admin = null!;
@@ -35,15 +35,18 @@ public sealed class PostgresVectorSearchTests : IAsyncLifetime
                 (id text PRIMARY KEY, title text NOT NULL, content text NOT NULL, embedding vector(1024) NOT NULL,
                  created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now(),
                  tenant_id text NOT NULL, metadata jsonb NOT NULL DEFAULT jsonb_build_object(),
+                 search_vector tsvector GENERATED ALWAYS AS (to_tsvector('english'::regconfig, coalesce(content, ''))) STORED,
                  CONSTRAINT metadata_is_object CHECK (jsonb_typeof(metadata) = 'object'),
                  CONSTRAINT embedding_nonzero CHECK (vector_norm(embedding) > 0));
             CREATE INDEX test_vector_hnsw ON "{_schema}".vector_documents USING hnsw (embedding vector_cosine_ops)
                 WITH (m = 16, ef_construction = 64);
+            CREATE INDEX test_keyword_gin ON "{_schema}".vector_documents USING gin (search_vector);
             """);
         await create.ExecuteNonQueryAsync();
         var settings = new NpgsqlConnectionStringBuilder(connectionString)
         {
-            SearchPath = _schema + ",public", MaxPoolSize = 1,
+            SearchPath = _schema + ",public",
+            MaxPoolSize = 1,
             // Deliberately disable pool reset: it must not mask a leaked session setting.
             NoResetOnClose = true
         };

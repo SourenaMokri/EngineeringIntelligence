@@ -1,0 +1,1203 @@
+{
+  "info": {
+    "name": "Engineering Intelligence - Section 3.7 Keyword Search",
+    "description": "Apply migration 005, start the Development API on port 5000, then manually run scripts/Seed-Section37.ps1. Keyword requests never invoke an embedding provider. Semantic comparison requests DO invoke Bedrock and may incur charges. Current lab endpoints have no HTTP authentication; tenant context comes from trusted server configuration. No request-supplied tenant override is supported.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Keyword retrieval (no embedding calls)",
+      "item": [
+        {
+          "name": "Single keyword",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"payment\",\n  \"topK\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/search/keyword",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "search",
+                "keyword"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Keyword contract', () => { pm.expect(r.searchType).to.eql('keyword'); pm.expect(r.resultCount).to.eql(r.results.length); pm.expect(r.durationMs).to.be.a('number'); });",
+                  "const requested = JSON.parse(pm.request.body.raw);",
+                  "pm.test('TopK and ranks', () => { pm.expect(r.results.length).to.be.at.most(requested.topK || 5); r.results.forEach((x,i) => { pm.expect(x.rank).to.eql(i+1); pm.expect(x.chunkId).to.eql(x.documentId); pm.expect(x.lexicalScore).to.be.a('number'); pm.expect(x).not.to.have.property('cosineSimilarity'); }); });",
+                  "pm.test('Relevance ordering', () => { for (let i=1;i<r.results.length;i++) { pm.expect(r.results[i-1].lexicalScore).to.be.at.least(r.results[i].lexicalScore); if(r.results[i-1].lexicalScore === r.results[i].lexicalScore) pm.expect(r.results[i-1].chunkId <= r.results[i].chunkId).to.eql(true); } });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "AND keywords",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"payment timeout\",\n  \"topK\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/search/keyword",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "search",
+                "keyword"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Keyword contract', () => { pm.expect(r.searchType).to.eql('keyword'); pm.expect(r.resultCount).to.eql(r.results.length); pm.expect(r.durationMs).to.be.a('number'); });",
+                  "const requested = JSON.parse(pm.request.body.raw);",
+                  "pm.test('TopK and ranks', () => { pm.expect(r.results.length).to.be.at.most(requested.topK || 5); r.results.forEach((x,i) => { pm.expect(x.rank).to.eql(i+1); pm.expect(x.chunkId).to.eql(x.documentId); pm.expect(x.lexicalScore).to.be.a('number'); pm.expect(x).not.to.have.property('cosineSimilarity'); }); });",
+                  "pm.test('Relevance ordering', () => { for (let i=1;i<r.results.length;i++) { pm.expect(r.results[i-1].lexicalScore).to.be.at.least(r.results[i].lexicalScore); if(r.results[i-1].lexicalScore === r.results[i].lexicalScore) pm.expect(r.results[i-1].chunkId <= r.results[i].chunkId).to.eql(true); } });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "OR keywords",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"payment OR authentication\",\n  \"topK\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/search/keyword",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "search",
+                "keyword"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Keyword contract', () => { pm.expect(r.searchType).to.eql('keyword'); pm.expect(r.resultCount).to.eql(r.results.length); pm.expect(r.durationMs).to.be.a('number'); });",
+                  "const requested = JSON.parse(pm.request.body.raw);",
+                  "pm.test('TopK and ranks', () => { pm.expect(r.results.length).to.be.at.most(requested.topK || 5); r.results.forEach((x,i) => { pm.expect(x.rank).to.eql(i+1); pm.expect(x.chunkId).to.eql(x.documentId); pm.expect(x.lexicalScore).to.be.a('number'); pm.expect(x).not.to.have.property('cosineSimilarity'); }); });",
+                  "pm.test('Relevance ordering', () => { for (let i=1;i<r.results.length;i++) { pm.expect(r.results[i-1].lexicalScore).to.be.at.least(r.results[i].lexicalScore); if(r.results[i-1].lexicalScore === r.results[i].lexicalScore) pm.expect(r.results[i-1].chunkId <= r.results[i].chunkId).to.eql(true); } });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Quoted phrase",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"\\\"connection timeout\\\"\",\n  \"topK\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/search/keyword",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "search",
+                "keyword"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Keyword contract', () => { pm.expect(r.searchType).to.eql('keyword'); pm.expect(r.resultCount).to.eql(r.results.length); pm.expect(r.durationMs).to.be.a('number'); });",
+                  "const requested = JSON.parse(pm.request.body.raw);",
+                  "pm.test('TopK and ranks', () => { pm.expect(r.results.length).to.be.at.most(requested.topK || 5); r.results.forEach((x,i) => { pm.expect(x.rank).to.eql(i+1); pm.expect(x.chunkId).to.eql(x.documentId); pm.expect(x.lexicalScore).to.be.a('number'); pm.expect(x).not.to.have.property('cosineSimilarity'); }); });",
+                  "pm.test('Relevance ordering', () => { for (let i=1;i<r.results.length;i++) { pm.expect(r.results[i-1].lexicalScore).to.be.at.least(r.results[i].lexicalScore); if(r.results[i-1].lexicalScore === r.results[i].lexicalScore) pm.expect(r.results[i-1].chunkId <= r.results[i].chunkId).to.eql(true); } });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Exclusion",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"payment -staging\",\n  \"topK\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/search/keyword",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "search",
+                "keyword"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Keyword contract', () => { pm.expect(r.searchType).to.eql('keyword'); pm.expect(r.resultCount).to.eql(r.results.length); pm.expect(r.durationMs).to.be.a('number'); });",
+                  "const requested = JSON.parse(pm.request.body.raw);",
+                  "pm.test('TopK and ranks', () => { pm.expect(r.results.length).to.be.at.most(requested.topK || 5); r.results.forEach((x,i) => { pm.expect(x.rank).to.eql(i+1); pm.expect(x.chunkId).to.eql(x.documentId); pm.expect(x.lexicalScore).to.be.a('number'); pm.expect(x).not.to.have.property('cosineSimilarity'); }); });",
+                  "pm.test('Relevance ordering', () => { for (let i=1;i<r.results.length;i++) { pm.expect(r.results[i-1].lexicalScore).to.be.at.least(r.results[i].lexicalScore); if(r.results[i-1].lexicalScore === r.results[i].lexicalScore) pm.expect(r.results[i-1].chunkId <= r.results[i].chunkId).to.eql(true); } });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stemming",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"deploy\",\n  \"topK\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/search/keyword",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "search",
+                "keyword"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Keyword contract', () => { pm.expect(r.searchType).to.eql('keyword'); pm.expect(r.resultCount).to.eql(r.results.length); pm.expect(r.durationMs).to.be.a('number'); });",
+                  "const requested = JSON.parse(pm.request.body.raw);",
+                  "pm.test('TopK and ranks', () => { pm.expect(r.results.length).to.be.at.most(requested.topK || 5); r.results.forEach((x,i) => { pm.expect(x.rank).to.eql(i+1); pm.expect(x.chunkId).to.eql(x.documentId); pm.expect(x.lexicalScore).to.be.a('number'); pm.expect(x).not.to.have.property('cosineSimilarity'); }); });",
+                  "pm.test('Relevance ordering', () => { for (let i=1;i<r.results.length;i++) { pm.expect(r.results[i-1].lexicalScore).to.be.at.least(r.results[i].lexicalScore); if(r.results[i-1].lexicalScore === r.results[i].lexicalScore) pm.expect(r.results[i-1].chunkId <= r.results[i].chunkId).to.eql(true); } });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Exception identifier",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"NullReferenceException\",\n  \"topK\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/search/keyword",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "search",
+                "keyword"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Keyword contract', () => { pm.expect(r.searchType).to.eql('keyword'); pm.expect(r.resultCount).to.eql(r.results.length); pm.expect(r.durationMs).to.be.a('number'); });",
+                  "const requested = JSON.parse(pm.request.body.raw);",
+                  "pm.test('TopK and ranks', () => { pm.expect(r.results.length).to.be.at.most(requested.topK || 5); r.results.forEach((x,i) => { pm.expect(x.rank).to.eql(i+1); pm.expect(x.chunkId).to.eql(x.documentId); pm.expect(x.lexicalScore).to.be.a('number'); pm.expect(x).not.to.have.property('cosineSimilarity'); }); });",
+                  "pm.test('Relevance ordering', () => { for (let i=1;i<r.results.length;i++) { pm.expect(r.results[i-1].lexicalScore).to.be.at.least(r.results[i].lexicalScore); if(r.results[i-1].lexicalScore === r.results[i].lexicalScore) pm.expect(r.results[i-1].chunkId <= r.results[i].chunkId).to.eql(true); } });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Exact E-PAY-042",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"E-PAY-042\",\n  \"topK\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/search/keyword",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "search",
+                "keyword"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Keyword contract', () => { pm.expect(r.searchType).to.eql('keyword'); pm.expect(r.resultCount).to.eql(r.results.length); pm.expect(r.durationMs).to.be.a('number'); });",
+                  "const requested = JSON.parse(pm.request.body.raw);",
+                  "pm.test('TopK and ranks', () => { pm.expect(r.results.length).to.be.at.most(requested.topK || 5); r.results.forEach((x,i) => { pm.expect(x.rank).to.eql(i+1); pm.expect(x.chunkId).to.eql(x.documentId); pm.expect(x.lexicalScore).to.be.a('number'); pm.expect(x).not.to.have.property('cosineSimilarity'); }); });",
+                  "pm.test('Relevance ordering', () => { for (let i=1;i<r.results.length;i++) { pm.expect(r.results[i-1].lexicalScore).to.be.at.least(r.results[i].lexicalScore); if(r.results[i-1].lexicalScore === r.results[i].lexicalScore) pm.expect(r.results[i-1].chunkId <= r.results[i].chunkId).to.eql(true); } });",
+                  "pm.test('Exact identifier matching', () => { pm.expect(r.matchType).to.eql('exact_identifier'); r.results.forEach(x => pm.expect(x.metadata.errorCodes).to.include(requested.query)); });",
+                  "pm.test('Seeded identifier found', () => pm.expect(pm.response.json().resultCount).to.be.above(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Exact E-PAY-043",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"E-PAY-043\",\n  \"topK\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/search/keyword",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "search",
+                "keyword"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Keyword contract', () => { pm.expect(r.searchType).to.eql('keyword'); pm.expect(r.resultCount).to.eql(r.results.length); pm.expect(r.durationMs).to.be.a('number'); });",
+                  "const requested = JSON.parse(pm.request.body.raw);",
+                  "pm.test('TopK and ranks', () => { pm.expect(r.results.length).to.be.at.most(requested.topK || 5); r.results.forEach((x,i) => { pm.expect(x.rank).to.eql(i+1); pm.expect(x.chunkId).to.eql(x.documentId); pm.expect(x.lexicalScore).to.be.a('number'); pm.expect(x).not.to.have.property('cosineSimilarity'); }); });",
+                  "pm.test('Relevance ordering', () => { for (let i=1;i<r.results.length;i++) { pm.expect(r.results[i-1].lexicalScore).to.be.at.least(r.results[i].lexicalScore); if(r.results[i-1].lexicalScore === r.results[i].lexicalScore) pm.expect(r.results[i-1].chunkId <= r.results[i].chunkId).to.eql(true); } });",
+                  "pm.test('Exact identifier matching', () => { pm.expect(r.matchType).to.eql('exact_identifier'); r.results.forEach(x => pm.expect(x.metadata.errorCodes).to.include(requested.query)); });",
+                  "pm.test('Seeded identifier found', () => pm.expect(pm.response.json().resultCount).to.be.above(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Exact HTTP 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"HTTP 401\",\n  \"topK\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/search/keyword",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "search",
+                "keyword"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Keyword contract', () => { pm.expect(r.searchType).to.eql('keyword'); pm.expect(r.resultCount).to.eql(r.results.length); pm.expect(r.durationMs).to.be.a('number'); });",
+                  "const requested = JSON.parse(pm.request.body.raw);",
+                  "pm.test('TopK and ranks', () => { pm.expect(r.results.length).to.be.at.most(requested.topK || 5); r.results.forEach((x,i) => { pm.expect(x.rank).to.eql(i+1); pm.expect(x.chunkId).to.eql(x.documentId); pm.expect(x.lexicalScore).to.be.a('number'); pm.expect(x).not.to.have.property('cosineSimilarity'); }); });",
+                  "pm.test('Relevance ordering', () => { for (let i=1;i<r.results.length;i++) { pm.expect(r.results[i-1].lexicalScore).to.be.at.least(r.results[i].lexicalScore); if(r.results[i-1].lexicalScore === r.results[i].lexicalScore) pm.expect(r.results[i-1].chunkId <= r.results[i].chunkId).to.eql(true); } });",
+                  "pm.test('Exact identifier matching', () => { pm.expect(r.matchType).to.eql('exact_identifier'); r.results.forEach(x => pm.expect(x.metadata.errorCodes).to.include(requested.query)); });",
+                  "pm.test('Seeded identifier found', () => pm.expect(pm.response.json().resultCount).to.be.above(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Filtered payment timeout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"payment timeout\",\n  \"topK\": 5,\n  \"filters\": {\n    \"service\": \"payment-service\",\n    \"environment\": \"production\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/search/keyword",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "search",
+                "keyword"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Keyword contract', () => { pm.expect(r.searchType).to.eql('keyword'); pm.expect(r.resultCount).to.eql(r.results.length); pm.expect(r.durationMs).to.be.a('number'); });",
+                  "const requested = JSON.parse(pm.request.body.raw);",
+                  "pm.test('TopK and ranks', () => { pm.expect(r.results.length).to.be.at.most(requested.topK || 5); r.results.forEach((x,i) => { pm.expect(x.rank).to.eql(i+1); pm.expect(x.chunkId).to.eql(x.documentId); pm.expect(x.lexicalScore).to.be.a('number'); pm.expect(x).not.to.have.property('cosineSimilarity'); }); });",
+                  "pm.test('Relevance ordering', () => { for (let i=1;i<r.results.length;i++) { pm.expect(r.results[i-1].lexicalScore).to.be.at.least(r.results[i].lexicalScore); if(r.results[i-1].lexicalScore === r.results[i].lexicalScore) pm.expect(r.results[i-1].chunkId <= r.results[i].chunkId).to.eql(true); } });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "All tags",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"database\",\n  \"topK\": 5,\n  \"filters\": {\n    \"tags\": [\n      \"engineering\",\n      \"section-3.7\"\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/search/keyword",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "search",
+                "keyword"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Keyword contract', () => { pm.expect(r.searchType).to.eql('keyword'); pm.expect(r.resultCount).to.eql(r.results.length); pm.expect(r.durationMs).to.be.a('number'); });",
+                  "const requested = JSON.parse(pm.request.body.raw);",
+                  "pm.test('TopK and ranks', () => { pm.expect(r.results.length).to.be.at.most(requested.topK || 5); r.results.forEach((x,i) => { pm.expect(x.rank).to.eql(i+1); pm.expect(x.chunkId).to.eql(x.documentId); pm.expect(x.lexicalScore).to.be.a('number'); pm.expect(x).not.to.have.property('cosineSimilarity'); }); });",
+                  "pm.test('Relevance ordering', () => { for (let i=1;i<r.results.length;i++) { pm.expect(r.results[i-1].lexicalScore).to.be.at.least(r.results[i].lexicalScore); if(r.results[i-1].lexicalScore === r.results[i].lexicalScore) pm.expect(r.results[i-1].chunkId <= r.results[i].chunkId).to.eql(true); } });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stop words only",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"the and of\",\n  \"topK\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/search/keyword",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "search",
+                "keyword"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Keyword contract', () => { pm.expect(r.searchType).to.eql('keyword'); pm.expect(r.resultCount).to.eql(r.results.length); pm.expect(r.durationMs).to.be.a('number'); });",
+                  "const requested = JSON.parse(pm.request.body.raw);",
+                  "pm.test('TopK and ranks', () => { pm.expect(r.results.length).to.be.at.most(requested.topK || 5); r.results.forEach((x,i) => { pm.expect(x.rank).to.eql(i+1); pm.expect(x.chunkId).to.eql(x.documentId); pm.expect(x.lexicalScore).to.be.a('number'); pm.expect(x).not.to.have.property('cosineSimilarity'); }); });",
+                  "pm.test('Relevance ordering', () => { for (let i=1;i<r.results.length;i++) { pm.expect(r.results[i-1].lexicalScore).to.be.at.least(r.results[i].lexicalScore); if(r.results[i-1].lexicalScore === r.results[i].lexicalScore) pm.expect(r.results[i-1].chunkId <= r.results[i].chunkId).to.eql(true); } });",
+                  "pm.test('Empty results', () => pm.expect(r.resultCount).to.eql(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "No match",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"zzzznomatchingdocument\",\n  \"topK\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/search/keyword",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "search",
+                "keyword"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Keyword contract', () => { pm.expect(r.searchType).to.eql('keyword'); pm.expect(r.resultCount).to.eql(r.results.length); pm.expect(r.durationMs).to.be.a('number'); });",
+                  "const requested = JSON.parse(pm.request.body.raw);",
+                  "pm.test('TopK and ranks', () => { pm.expect(r.results.length).to.be.at.most(requested.topK || 5); r.results.forEach((x,i) => { pm.expect(x.rank).to.eql(i+1); pm.expect(x.chunkId).to.eql(x.documentId); pm.expect(x.lexicalScore).to.be.a('number'); pm.expect(x).not.to.have.property('cosineSimilarity'); }); });",
+                  "pm.test('Relevance ordering', () => { for (let i=1;i<r.results.length;i++) { pm.expect(r.results[i-1].lexicalScore).to.be.at.least(r.results[i].lexicalScore); if(r.results[i-1].lexicalScore === r.results[i].lexicalScore) pm.expect(r.results[i-1].chunkId <= r.results[i].chunkId).to.eql(true); } });",
+                  "pm.test('Empty results', () => pm.expect(r.resultCount).to.eql(0));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Equivalent semantic comparisons (uses Bedrock)",
+      "item": [
+        {
+          "name": "Semantic: Single keyword",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"payment\",\n  \"topK\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/semantic-search/search",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "semantic-search",
+                "search"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Semantic response', () => { pm.expect(r.resultCount).to.eql(r.results.length); r.results.forEach(x => pm.expect(x.score).to.be.a('number')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Semantic: AND keywords",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"payment timeout\",\n  \"topK\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/semantic-search/search",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "semantic-search",
+                "search"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Semantic response', () => { pm.expect(r.resultCount).to.eql(r.results.length); r.results.forEach(x => pm.expect(x.score).to.be.a('number')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Semantic: Exception identifier",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"NullReferenceException\",\n  \"topK\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/semantic-search/search",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "semantic-search",
+                "search"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Semantic response', () => { pm.expect(r.resultCount).to.eql(r.results.length); r.results.forEach(x => pm.expect(x.score).to.be.a('number')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Semantic: Exact E-PAY-042",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"E-PAY-042\",\n  \"topK\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/semantic-search/search",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "semantic-search",
+                "search"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Semantic response', () => { pm.expect(r.resultCount).to.eql(r.results.length); r.results.forEach(x => pm.expect(x.score).to.be.a('number')); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Semantic: Filtered payment timeout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"payment timeout\",\n  \"topK\": 5,\n  \"filters\": {\n    \"service\": \"payment-service\",\n    \"environment\": \"production\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/semantic-search/search",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "semantic-search",
+                "search"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Semantic response', () => { pm.expect(r.resultCount).to.eql(r.results.length); r.results.forEach(x => pm.expect(x.score).to.be.a('number')); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Validation and tenant protections",
+      "item": [
+        {
+          "name": "Whitespace query",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \" \"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/search/keyword",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "search",
+                "keyword"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TopK exceeds 100",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"payment\",\n  \"topK\": 101\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/search/keyword",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "search",
+                "keyword"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tenant override rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"payment\",\n  \"tenantId\": \"tenant-b\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/search/keyword",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "search",
+                "keyword"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown filter rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Correlation-ID",
+                "value": "{{$guid}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"payment\",\n  \"filters\": {\n    \"unknown\": \"value\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/search/keyword",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "search",
+                "keyword"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

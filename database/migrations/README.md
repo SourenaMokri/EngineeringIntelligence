@@ -8,6 +8,13 @@ recreate the PostgreSQL volume.
 |---|---|
 | `003-vector-documents-hnsw.up.sql` | HNSW cosine index on the existing vector(1024) column |
 | `004-vector-document-metadata.up.sql` | Tenant ownership, JSONB metadata and filtering indexes |
+| `005-keyword-search.up.sql` | Stored English TSVECTOR from content, plus GIN full-text index |
+
+For Section 3.7, apply migration 005 after 004. It populates search_vector for legacy
+rows automatically, without changing content, embeddings or metadata. Its separate
+down migration removes only the new column/index. See
+[the Section 3.7 guide](../../docs/section-3.7/README.md) for exact commands, seeding,
+keyword retrieval, identifier behavior and EXPLAIN SQL.
 
 For the existing local development container, from the repository root:
 
