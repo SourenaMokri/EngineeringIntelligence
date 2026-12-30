@@ -1,0 +1,492 @@
+{
+    "info":  {
+                 "name":  "Section 3.12 - Semantic Caching",
+                 "schema":  "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+                 "description":  "Development-only lab on port 5000. Apply migrations through 011 and enable SemanticCache. Questions invoke paid Bedrock on misses. Evaluation is skipped until allowPaidEvaluation=true. Identity is trusted server configuration."
+             },
+    "variable":  [
+                     {
+                         "key":  "baseUrl",
+                         "value":  "http://localhost:5000"
+                     },
+                     {
+                         "key":  "entryId",
+                         "value":  ""
+                     },
+                     {
+                         "key":  "allowPaidEvaluation",
+                         "value":  "false"
+                     }
+                 ],
+    "item":  [
+                 {
+                     "request":  {
+                                     "method":  "DELETE",
+                                     "header":  [
+
+                                                ],
+                                     "url":  "{{baseUrl}}/api/semantic-cache/entries"
+                                 },
+                     "name":  "01 Clear this development identity scope",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"Cleared\", () =\u003e pm.response.to.have.status(204));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  "{{baseUrl}}/api/semantic-cache/ask",
+                                     "body":  {
+                                                  "raw":  "{\"question\":\"What does HTTP 400 mean?\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              }
+                                 },
+                     "name":  "02 Initial cache miss (paid generation)",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"OK\", () =\u003e pm.response.to.have.status(200));",
+                                                                   "const b=pm.response.json(); pm.test(\"Miss\",()=\u003epm.expect(b.cacheStatus).to.eql(\"Miss\"));",
+                                                                   "if(b.cacheEntryId) pm.collectionVariables.set(\"entryId\",b.cacheEntryId);"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  "{{baseUrl}}/api/semantic-cache/ask",
+                                     "body":  {
+                                                  "raw":  "{\"question\":\"What does HTTP 400 mean?\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              }
+                                 },
+                     "name":  "03 Exact repeat",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "const b=pm.response.json(); pm.test(\"Exact hit\",()=\u003epm.expect(b.cacheStatus).to.eql(\"ExactHit\"));",
+                                                                   "pm.test(\"No inference\",()=\u003e{pm.expect(b.bedrockGenerationCalled).to.eql(false);pm.expect(b.usage.estimatedInferenceCost).to.eql(0);});"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  "{{baseUrl}}/api/semantic-cache/ask",
+                                     "body":  {
+                                                  "raw":  "{\"question\":\"Explain HTTP status code 400.\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              }
+                                 },
+                     "name":  "04 Paraphrase - semantic hit when above threshold",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "const b=pm.response.json(); pm.test(\"Safe cache result\",()=\u003epm.expect([\"SemanticHit\",\"ExactHit\",\"Miss\"]).to.include(b.cacheStatus));",
+                                                                   "if(b.cacheStatus===\"SemanticHit\") pm.test(\"Threshold accepted\",()=\u003epm.expect(b.similarityScore).to.be.at.least(0.95));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  "{{baseUrl}}/api/semantic-cache/ask",
+                                     "body":  {
+                                                  "raw":  "{\"question\":\"Explain HTTP status code 400.\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              }
+                                 },
+                     "name":  "05 Repeat paraphrase tests Redis promotion",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"Exact promotion\",()=\u003epm.expect(pm.response.json().cacheStatus).to.eql(\"ExactHit\"));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  "{{baseUrl}}/api/semantic-cache/ask",
+                                     "body":  {
+                                                  "raw":  "{\"question\":\"What does HTTP 500 mean?\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              }
+                                 },
+                     "name":  "06 Conflicting HTTP code must not reuse 400",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"Conflict rejected\",()=\u003epm.expect(pm.response.json().cacheStatus).to.eql(\"Miss\"));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  "{{baseUrl}}/api/semantic-cache/ask",
+                                     "body":  {
+                                                  "raw":  "{\"question\":\"How to enable HTTP caching?\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              }
+                                 },
+                     "name":  "07 Opposite operation seed (paid generation)",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"OK\",()=\u003epm.response.to.have.status(200));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  "{{baseUrl}}/api/semantic-cache/ask",
+                                     "body":  {
+                                                  "raw":  "{\"question\":\"How to disable HTTP caching?\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              }
+                                 },
+                     "name":  "08 Opposite operation rejection",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"Opposite intent rejected\",()=\u003epm.expect(pm.response.json().cacheStatus).to.eql(\"Miss\"));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  "{{baseUrl}}/api/semantic-cache/ask",
+                                     "body":  {
+                                                  "raw":  "{\"question\":\"Explain my database configuration.\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              }
+                                 },
+                     "name":  "09 Personalised request bypass",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"Bypass\",()=\u003epm.expect(pm.response.json().cacheStatus).to.eql(\"Bypass\"));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  "{{baseUrl}}/api/semantic-cache/ask",
+                                     "body":  {
+                                                  "raw":  "{\"question\":\"What is the latest .NET framework version?\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              }
+                                 },
+                     "name":  "10 Dynamic request bypass",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"Bypass\",()=\u003epm.expect(pm.response.json().cacheStatus).to.eql(\"Bypass\"));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+                                                    {
+                                                        "key":  "Content-Type",
+                                                        "value":  "application/json"
+                                                    }
+                                                ],
+                                     "url":  "{{baseUrl}}/api/semantic-cache/ask",
+                                     "body":  {
+                                                  "raw":  "{\"question\":\"Explain HTTP caching.\",\"eligible\":true,\"tenantId\":\"untrusted\"}",
+                                                  "options":  {
+                                                                  "raw":  {
+                                                                              "language":  "json"
+                                                                          }
+                                                              },
+                                                  "mode":  "raw"
+                                              }
+                                 },
+                     "name":  "11 Reject untrusted identity flags",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"Rejected\",()=\u003epm.response.to.have.status(400));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+
+                                                ],
+                                     "url":  "{{baseUrl}}/api/semantic-cache/stats"
+                                 },
+                     "name":  "12 Cache stats",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"OK\",()=\u003epm.response.to.have.status(200));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "GET",
+                                     "header":  [
+
+                                                ],
+                                     "url":  "{{baseUrl}}/api/semantic-cache/entries?page=1\u0026pageSize=10"
+                                 },
+                     "name":  "13 Paginated entries without vectors",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"No raw vectors\",()=\u003e{pm.response.to.have.status(200);for(const e of pm.response.json().entries) pm.expect(e).not.to.have.property(\"embedding\");});"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "DELETE",
+                                     "header":  [
+
+                                                ],
+                                     "url":  "{{baseUrl}}/api/semantic-cache/entries/{{entryId}}"
+                                 },
+                     "name":  "14 Delete one entry - invalidates all its aliases via scope generation",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"Deleted\",()=\u003epm.response.to.have.status(204));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "DELETE",
+                                     "header":  [
+
+                                                ],
+                                     "url":  "{{baseUrl}}/api/semantic-cache/entries"
+                                 },
+                     "name":  "15 Clear scope",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"Cleared\",()=\u003epm.response.to.have.status(204));"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   }
+                               ]
+                 },
+                 {
+                     "request":  {
+                                     "method":  "POST",
+                                     "header":  [
+
+                                                ],
+                                     "url":  "{{baseUrl}}/api/semantic-cache/evaluate"
+                                 },
+                     "name":  "16 Evaluate 60 pairs at seven thresholds (explicit paid opt-in)",
+                     "event":  [
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "pm.test(\"Evaluation\",()=\u003e{pm.response.to.have.status(200);pm.expect(pm.response.json().thresholds.length).to.eql(7);});"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "test"
+                                   },
+                                   {
+                                       "script":  {
+                                                      "exec":  [
+                                                                   "if(pm.collectionVariables.get(\"allowPaidEvaluation\")!==\"true\") pm.execution.skipRequest();"
+                                                               ],
+                                                      "type":  "text/javascript"
+                                                  },
+                                       "listen":  "prerequest"
+                                   }
+                               ]
+                 }
+             ]
+}

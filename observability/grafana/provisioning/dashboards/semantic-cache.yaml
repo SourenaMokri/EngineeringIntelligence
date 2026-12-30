@@ -1,0 +1,10 @@
+apiVersion: 1
+providers:
+  - name: AI Semantic Cache Performance
+    orgId: 1
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    options:
+      path: /data/grafana/dashboards/ai-semantic-cache-performance.json
+      foldersFromFilesStructure: false

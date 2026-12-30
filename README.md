@@ -1,5 +1,14 @@
 # Engineering Intelligence Platform
 
+## Module 3.12: Semantic response caching
+
+The dedicated Development controller endpoint adds Redis exact caching,
+version-compatible PostgreSQL semantic caching, durable scope invalidation,
+request coalescing, usage metadata and threshold evaluation. See the
+[Section 3.12 guide](docs/section-3.12/README.md) for migrations, Docker/local
+configuration, Postman scenarios and the AI Semantic Cache Performance dashboard.
+Caching is disabled by default; existing endpoints retain their behavior.
+
 ## Module 3.11: Embedding versioning and re-indexing
 
 Durable incremental re-indexing, revision-aware activation/rollback, and embedding

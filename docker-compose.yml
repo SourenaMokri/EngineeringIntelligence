@@ -1,4 +1,44 @@
 services:
+  api:
+    profiles: ["api"]
+    build:
+      context: .
+      dockerfile: src/EngineeringIntelligence.Api/Dockerfile
+    ports:
+      - "127.0.0.1:5000:5000"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__VectorDatabase: Host=vector-db;Port=5432;Database=ai_engineering;Username=ai_user;Pooling=true;Maximum Pool Size=50
+      PGPASSWORD: ${VECTOR_DB_PASSWORD:?Set VECTOR_DB_PASSWORD in .env}
+      SemanticCache__RedisConnection: redis:6379
+      SemanticCache__Enabled: "true"
+      Lab__TenantId: semantic-cache-docker-lab
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://host.docker.internal:4318
+      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      vector-db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+  redis:
+    image: redis:7.4-alpine
+    container_name: ai-response-cache
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_cache_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
   vector-db:
     image: pgvector/pgvector:pg16
     container_name: ai-vector-db
@@ -34,5 +74,6 @@ services:
       - pgadmin_data:/var/lib/pgadmin
 
 volumes:
+  redis_cache_data:
   vector_db_data:
   pgadmin_data:

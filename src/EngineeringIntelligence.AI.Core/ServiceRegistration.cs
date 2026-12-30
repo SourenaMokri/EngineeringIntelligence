@@ -56,7 +56,7 @@ public static class ServiceRegistration
                 x.Models.All(m =>
                     !string.IsNullOrWhiteSpace(m.ModelId) &&
                     m.InputPricePerMillion > 0 &&
-                    m.OutputPricePerMillion > 0 &&
+                    m.OutputPricePerMillion >= 0 &&
                     m.InputReservationTokens > 0),
                 "Invalid AI cost configuration.")
             .ValidateOnStart();

@@ -186,6 +186,8 @@ public sealed class ApiRegressionTests
             "POST /api/evaluation/retrieval/benchmark-dataset",
             "POST /api/evaluation/retrieval/compare-versions",
             "GET /api/embedding-versions", "GET /api/embedding-versions/active", "POST /api/embedding-versions",
+            "POST /api/semantic-cache/ask", "GET /api/semantic-cache/stats", "GET /api/semantic-cache/entries",
+            "DELETE /api/semantic-cache/entries/{id:guid}", "DELETE /api/semantic-cache/entries", "POST /api/semantic-cache/evaluate",
             "POST /api/embedding-versions/{version}/reindex", "GET /api/embedding-versions/{version}/progress",
             "POST /api/embedding-versions/{version}/activate", "POST /api/embedding-versions/{version}/rollback",
             "POST /api/ai/chat", "POST /api/ai/chat/routed", "POST /api/ai/chat/tools",

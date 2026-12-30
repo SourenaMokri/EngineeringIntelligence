@@ -17,13 +17,14 @@ public static class ObservabilityRegistration
     public static IHostApplicationBuilder AddObservability(this IHostApplicationBuilder builder)
     {
         const string serviceName = "engineering-intelligence-api";
-        void ConfigureExporter(OtlpExporterOptions options)
+        void ConfigureExporter(OtlpExporterOptions options, string signal)
         {
             // Explicit environment settings retain precedence over the local default.
-            if (string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]))
-                options.Endpoint = new Uri("http://localhost:4318");
             if (string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_PROTOCOL"]))
                 options.Protocol = OtlpExportProtocol.HttpProtobuf;
+            if (string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]))
+                options.Endpoint = new Uri(options.Protocol == OtlpExportProtocol.HttpProtobuf
+                    ? $"http://localhost:4318/v1/{signal}" : "http://localhost:4317");
         }
         builder.Logging.AddOpenTelemetry(options =>
         {
@@ -35,7 +36,7 @@ public static class ObservabilityRegistration
             options.IncludeScopes = true;
             options.ParseStateValues = true;
 
-            options.AddOtlpExporter(ConfigureExporter);
+            options.AddOtlpExporter(o => ConfigureExporter(o, "logs"));
         });
 
         builder.Services
@@ -49,7 +50,7 @@ public static class ObservabilityRegistration
                     .AddHttpClientInstrumentation()
                     .AddSource(AiTelemetry.Name)
                     .AddSource(RetrievalTelemetry.SourceName)
-                    .AddOtlpExporter(ConfigureExporter);
+                    .AddOtlpExporter(o => ConfigureExporter(o, "traces"));
             })
             .WithMetrics(metrics =>
             {
@@ -60,6 +61,10 @@ public static class ObservabilityRegistration
                     .AddMeter(AiTelemetry.Name)
                     .AddMeter(RetrievalTelemetry.SourceName)
                     .AddMeter(AiCapacityMetrics.MeterName)
+                    .AddView("ai.cache.similarity", new ExplicitBucketHistogramConfiguration
+                    {
+                        Boundaries = [-1, 0, .5, .8, .85, .9, .92, .95, .97, .99, 1]
+                    })
                     .AddView(
                         "ai.operation.duration",
                         new ExplicitBucketHistogramConfiguration
@@ -70,7 +75,7 @@ public static class ObservabilityRegistration
                         1, 2, 5, 10, 30, 60
                             ]
                         })
-                    .AddOtlpExporter(ConfigureExporter);
+                    .AddOtlpExporter(o => ConfigureExporter(o, "metrics"));
             });
 
         return builder;

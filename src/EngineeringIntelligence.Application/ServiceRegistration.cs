@@ -9,6 +9,16 @@ public static class ServiceRegistration
 {
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
+        services.AddOptions<SemanticCacheOptions>().BindConfiguration(SemanticCacheOptions.SectionName)
+            .Validate(o => o.IsValid(), "Invalid semantic cache configuration.").ValidateOnStart();
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<ICacheKeyGenerator, CacheKeyGenerator>();
+        services.AddSingleton<ICacheEligibilityPolicy, CacheEligibilityPolicy>();
+        services.AddSingleton<ISemanticMatchValidator, SemanticMatchValidator>();
+        services.AddSingleton<CacheRequestCoordinator>();
+        services.AddSingleton<CacheInfrastructureGuard>();
+        services.AddScoped<ISemanticCacheService, SemanticCacheService>();
+        services.AddScoped<SemanticCacheEvaluationService>();
         services.AddOptions<RetrievalQualityGates>()
             .BindConfiguration(RetrievalQualityGates.SectionName)
             .Validate(gates => gates.IsValid(), "Invalid retrieval quality gates configuration.")

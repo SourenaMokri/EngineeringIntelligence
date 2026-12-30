@@ -1,5 +1,13 @@
 # Vector document migrations
 
+Section 3.12 adds `011-semantic-response-cache.up.sql`, generated from the dedicated
+SemanticCacheDbContext EF Core migration. Apply after the Section 3.11 migrations;
+an active embedding version is required for caching. The script is idempotent and
+records the EF migration history. It creates only cache entries/generations and
+does not modify retrieval vectors or invoke Bedrock. See
+[the Section 3.12 guide](../../docs/section-3.12/README.md) for SQL/EF commands and
+cache-version precautions before restoring/recreating cache storage.
+
 Run these SQL migrations explicitly, in order, after the existing `database/init`
 scripts. They never run automatically during application startup. Do not remove or
 recreate the PostgreSQL volume.

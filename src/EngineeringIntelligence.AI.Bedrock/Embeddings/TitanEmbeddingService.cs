@@ -78,6 +78,7 @@ public sealed class TitanEmbeddingService(
     private async Task<TitanEmbeddingResponse> InvokeAttemptAsync(byte[] payload, EmbeddingProfile profile, CancellationToken attemptToken, CancellationToken callerToken)
     {
         using var operation = observer.Begin("model", profile.ModelId, simulated: false);
+        var usageRecorded = false;
         try
         {
             // A fresh stream is required for every retry; an SDK attempt consumes it.
@@ -97,6 +98,8 @@ public sealed class TitanEmbeddingService(
             var result = await JsonSerializer.DeserializeAsync<TitanEmbeddingResponse>(responseBody, cancellationToken: attemptToken)
                 ?? throw new InvalidDataException("Bedrock returned an empty response.");
             if (result.InputTextTokenCount < 0) throw new InvalidDataException("Bedrock returned an invalid input token count.");
+            AiRequestUsageCapture.Current?.Record(profile.ModelId, result.InputTextTokenCount, 0, embedding: true);
+            usageRecorded = true;
 
             // Titan has no configured price in the chat ledger. Record known tokens
             // once without inventing a cost estimate or altering Module 2 budgets.
@@ -107,6 +110,7 @@ public sealed class TitanEmbeddingService(
         }
         catch (Exception exception)
         {
+            if (!usageRecorded) AiRequestUsageCapture.Current?.RecordUnknown(embedding: true);
             operation.Fail(exception, callerToken);
             if (exception is JsonException or InvalidDataException)
                 throw new AiProviderException(AiProviderFailure.InvalidResponse, exception);

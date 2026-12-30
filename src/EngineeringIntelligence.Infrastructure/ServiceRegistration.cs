@@ -1,10 +1,13 @@
 using EngineeringIntelligence.AI.Core;
 using EngineeringIntelligence.Application;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using Pgvector;
+using Pgvector.EntityFrameworkCore;
+using StackExchange.Redis;
 
 namespace EngineeringIntelligence.Infrastructure;
 
@@ -13,6 +16,26 @@ public static class ServiceRegistration
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddMemoryCache();
+        services.AddSingleton<IConnectionMultiplexer>(sp =>
+        {
+            var settings = sp.GetRequiredService<IOptions<SemanticCacheOptions>>().Value;
+            var redis = ConfigurationOptions.Parse(settings.RedisConnection);
+            redis.AbortOnConnectFail = false;
+            redis.ConnectRetry = 0;
+            redis.ConnectTimeout = settings.InfrastructureTimeoutMilliseconds;
+            redis.AsyncTimeout = settings.InfrastructureTimeoutMilliseconds;
+            redis.BacklogPolicy = BacklogPolicy.FailFast;
+            return ConnectionMultiplexer.Connect(redis);
+        });
+        services.AddSingleton(sp => new Lazy<IConnectionMultiplexer>(sp.GetRequiredService<IConnectionMultiplexer>));
+        services.AddSingleton<IExactResponseCache, RedisExactResponseCache>();
+        services.AddScoped<ISemanticCacheRepository, PostgresSemanticCacheRepository>();
+        services.AddScoped<ICacheIdentityContext, DevelopmentCacheIdentityContext>();
+        services.AddScoped<ICacheContextResolver, CacheContextResolver>();
+        services.AddSingleton<ISemanticCacheEvaluationDataset, FileSemanticCacheEvaluationDataset>();
+        services.AddSingleton<ISemanticCachePromptProvider>(sp => (FilePromptProvider)sp.GetRequiredService<IPromptProvider>());
+        services.AddDbContext<SemanticCacheDbContext>((sp, o) => o.UseNpgsql(sp.GetRequiredService<NpgsqlDataSource>(), db => db.UseVector()));
+        services.AddHostedService<CacheCleanupBackgroundService>();
         services.AddSingleton<IEvaluationDatasetStore, FileEvaluationDatasetStore>();
         services.AddOptions<HybridSearchOptions>().BindConfiguration(HybridSearchOptions.SectionName)
             .Validate(o => o.RrfK > 0 && o.CandidateMultiplier is >= 1 and <= 100 && o.MaxCandidates >= 20 && o.MaxCandidates <= CandidateRetrievalLimits.Maximum
