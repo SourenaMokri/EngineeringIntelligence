@@ -7,12 +7,21 @@ public sealed class SemanticSearchService(
     IEmbeddingService embeddingService,
     IVectorStore vectorStore,
     ITenantContext tenantContext,
-    ILogger<SemanticSearchService> logger) : ISemanticSearchService
+    ILogger<SemanticSearchService> logger,
+    EmbeddingRetrievalContext? versionContext = null,
+    IVersionedEmbeddingRepository? versionedRepository = null,
+    IEmbeddingIndexStore? indexStore = null) : ISemanticSearchService
 {
     public async Task IndexAsync(IndexDocumentRequest request, CancellationToken cancellationToken)
     {
         MetadataJson.Validate(request.Metadata);
         var tenantId = tenantContext.TenantId;
+        if (versionContext?.Enabled == true)
+        {
+            // Source changes commit first. A durable incremental job survives request or host failure.
+            await indexStore!.SaveSourceAsync(request, tenantId, cancellationToken);
+            return;
+        }
         var text = $"{request.Title}\n{request.Content}";
         var metadata = DocumentIdentifiers.Enrich(request.Metadata, text);
         var embedding = await embeddingService.EmbedAsync(text, cancellationToken);
@@ -32,6 +41,8 @@ public sealed class SemanticSearchService(
     public async Task<IReadOnlyList<SearchCandidate>> RetrieveCandidatesAsync(string query, int candidateK, MetadataFilter? filters, CancellationToken cancellationToken)
     {
         CandidateRetrievalLimits.Validate(candidateK);
+        if (versionContext?.Enabled == true)
+            return await RetrieveVersionedAsync(query, candidateK, filters, null, cancellationToken);
         return (await RetrieveCoreAsync(query, candidateK, null, filters, true, cancellationToken))
             .Select(result => new SearchCandidate(result.Id, result.Id, result.Content, result.Score)).ToArray();
     }
@@ -40,6 +51,12 @@ public sealed class SemanticSearchService(
         MetadataFilter? filters, bool candidates, CancellationToken cancellationToken)
     {
         MetadataJson.ValidateFilters(filters);
+        if (versionContext?.Enabled == true)
+        {
+            var hits = await RetrieveVersionedAsync(query, topK, filters, minimumScore, cancellationToken);
+            return hits.DistinctBy(x => x.DocumentId, StringComparer.Ordinal).Select(x =>
+                new SemanticSearchResult(x.DocumentId, x.Title, x.Content, x.Score, x.Metadata)).ToArray();
+        }
         _ = tenantContext.TenantId; // Resolve the trusted tenant before incurring provider usage.
         using var activity = AiTelemetry.ActivitySource.StartActivity("ai.semantic.search");
         activity?.SetTag("vector.filters.applied", filters?.CountActiveFilters() > 0);
@@ -66,5 +83,19 @@ public sealed class SemanticSearchService(
             : await vectorStore.SearchAsync(embedding.Embedding, topK, minimumScore, cancellationToken, filters);
         activity?.SetTag("vector.results.count", results.Count);
         return results;
+    }
+
+    private async Task<IReadOnlyList<SearchCandidate>> RetrieveVersionedAsync(string query, int topK, MetadataFilter? filters,
+        double? minimumScore, CancellationToken token)
+    {
+        _ = tenantContext.TenantId;
+        MetadataJson.ValidateFilters(filters);
+        var profile = await versionContext!.ResolveAsync(token);
+        using var pin = versionContext.Pin(profile);
+        using var activity = AiTelemetry.ActivitySource.StartActivity("ai.semantic.search");
+        activity?.SetTag("embedding.version", profile.Version);
+        activity?.SetTag("ai.embedding.dimensions", profile.Dimensions);
+        var embedding = await embeddingService.GenerateEmbeddingAsync(query, profile, token);
+        return await versionedRepository!.SearchAsync(profile, embedding, topK, filters, minimumScore, token);
     }
 }

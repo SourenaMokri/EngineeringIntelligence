@@ -5,7 +5,8 @@ using Microsoft.Extensions.Options;
 namespace EngineeringIntelligence.Application;
 
 public sealed class KeywordSearchService(IKeywordSearchStore retriever, IOptions<KeywordSearchOptions> options,
-    ILogger<KeywordSearchService> logger) : IKeywordSearchService
+    ILogger<KeywordSearchService> logger, EmbeddingRetrievalContext? versionContext = null,
+    IVersionedEmbeddingRepository? versionedRepository = null) : IKeywordSearchService
 {
     public Task<KeywordSearchResponse> SearchAsync(KeywordSearchRequest request, CancellationToken cancellationToken)
         => SearchCoreAsync(request, cancellationToken, false);
@@ -39,12 +40,15 @@ public sealed class KeywordSearchService(IKeywordSearchStore retriever, IOptions
             activity?.SetTag("search.match_type", matchType);
             activity?.SetTag("search.top_k", topK);
             activity?.SetTag("search.filters.count", request.Filters?.CountActiveFilters() ?? 0);
-            var hits = await retriever.SearchAsync(new KeywordRetrievalRequest(request.Query, topK, request.Filters, code, candidateRetrieval), cancellationToken);
+            var retrievalRequest = new KeywordRetrievalRequest(request.Query, topK, request.Filters, code, candidateRetrieval);
+            var hits = versionContext?.Enabled == true
+                ? await versionedRepository!.KeywordAsync(await versionContext.ResolveAsync(cancellationToken), retrievalRequest, cancellationToken)
+                : await retriever.SearchAsync(retrievalRequest, cancellationToken);
             KeywordSearchResult[] results;
             using (var processing = AiTelemetry.ActivitySource.StartActivity("ai.keyword.results.process"))
             {
                 processing?.SetTag("search.type", "keyword");
-                results = hits.Select((hit, index) => new KeywordSearchResult(hit.Id, hit.Id, hit.Title, hit.Content,
+                results = hits.Select((hit, index) => new KeywordSearchResult(hit.Id, hit.DocumentId ?? hit.Id, hit.Title, hit.Content,
                     hit.LexicalScore, index + 1, hit.Metadata, hit.Metadata.Source)).ToArray();
                 processing?.SetTag("search.results.count", results.Length);
             }

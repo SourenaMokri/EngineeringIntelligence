@@ -13,8 +13,18 @@ namespace EngineeringIntelligence.Api.Controllers;
 [EnableRateLimiting("ai-api")]
 [RequestSizeLimit(1_048_576)]
 public sealed class RetrievalEvaluationController(RetrievalEvaluationService evaluationService,
-    IEvaluationDatasetStore datasets, IOptions<RetrievalEvaluationOptions> options) : ControllerBase
+    IEvaluationDatasetStore datasets, IOptions<RetrievalEvaluationOptions> options,
+    EmbeddingVersionComparisonService? versionComparison = null) : ControllerBase
 {
+    [HttpPost("compare-versions")]
+    public async Task<ActionResult<VersionComparisonResult>> CompareVersions([FromBody] VersionComparisonRequest request, CancellationToken token)
+    {
+        try { return Ok(await versionComparison!.CompareAsync(request, token)); }
+        catch (ArgumentException ex) { return Problem(statusCode: 400, title: "Invalid version comparison", detail: ex.Message); }
+        catch (KeyNotFoundException ex) { return Problem(statusCode: 404, title: "Version or dataset not found", detail: ex.Message); }
+        catch (EmbeddingVersionConflictException ex) { return Problem(statusCode: 409, title: "Version comparison conflict", detail: ex.Message); }
+    }
+
     [HttpPost("benchmark-dataset")]
     [ProducesResponseType<IReadOnlyList<EvaluationReport>>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

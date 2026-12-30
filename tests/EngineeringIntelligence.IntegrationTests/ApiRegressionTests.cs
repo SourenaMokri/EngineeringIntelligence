@@ -184,6 +184,12 @@ public sealed class ApiRegressionTests
             "POST /api/evaluation/retrieval/run",
             "POST /api/evaluation/retrieval/benchmark",
             "POST /api/evaluation/retrieval/benchmark-dataset",
+            "POST /api/evaluation/retrieval/compare-versions",
+            "GET /api/embedding-versions", "GET /api/embedding-versions/active", "POST /api/embedding-versions",
+            "POST /api/semantic-cache/ask", "GET /api/semantic-cache/stats", "GET /api/semantic-cache/entries",
+            "DELETE /api/semantic-cache/entries/{id:guid}", "DELETE /api/semantic-cache/entries", "POST /api/semantic-cache/evaluate",
+            "POST /api/embedding-versions/{version}/reindex", "GET /api/embedding-versions/{version}/progress",
+            "POST /api/embedding-versions/{version}/activate", "POST /api/embedding-versions/{version}/rollback",
             "POST /api/ai/chat", "POST /api/ai/chat/routed", "POST /api/ai/chat/tools",
             "POST /api/ai/chat/cached", "POST /api/ai/chat/stream",
             "POST /api/engineering/analyse", "POST /api/meetings/summarise", "POST /api/meetings/summarise/structured",
@@ -290,6 +296,13 @@ public sealed class ApiRegressionTests
         private int _calls;
         public int Calls => _calls;
         public Func<string, CancellationToken, Task<EmbeddingResult>>? Operation { get; set; }
+        public async Task<EmbeddingResult> EmbedAsync(string text, EmbeddingProfile profile, CancellationToken cancellationToken = default)
+        {
+            var result = await EmbedAsync(text, cancellationToken);
+            if (result.Embedding.Length == profile.Dimensions) return result with { ModelId = profile.ModelId };
+            var vector = new float[profile.Dimensions]; vector[0] = 1;
+            return result with { ModelId = profile.ModelId, Embedding = vector };
+        }
         public Task<EmbeddingResult> EmbedAsync(string text, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();

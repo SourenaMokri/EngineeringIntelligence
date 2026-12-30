@@ -1,6 +1,10 @@
 namespace EngineeringIntelligence.AI.Core;
 
-public sealed record SearchCandidate(string ChunkId, string DocumentId, string Content, double Score);
+public sealed record SearchCandidate(string ChunkId, string DocumentId, string Content, double Score)
+{
+    public string Title { get; init; } = "";
+    public DocumentMetadata? Metadata { get; init; }
+}
 
 public static class CandidateRetrievalLimits
 {

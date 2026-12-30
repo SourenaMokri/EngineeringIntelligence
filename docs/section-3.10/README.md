@@ -239,3 +239,10 @@ Implementation files are grouped under AI.Core/Evaluation (contracts and pure
 metrics), Application/Evaluation (adapters, validation, orchestration, quality gates),
 Infrastructure/Evaluation (allowlisted file access), and the existing API controller,
 configuration, observability registration and test projects.
+
+## Embedding version comparisons (Section 3.11)
+
+POST `/api/evaluation/retrieval/compare-versions` reuses these datasets, strategies
+and metrics with explicitly pinned profiles. Reports and release gates are stored
+against each index/corpus revision. See [Section 3.11](../section-3.11/README.md)
+for migration, configuration, request bodies and activation requirements.

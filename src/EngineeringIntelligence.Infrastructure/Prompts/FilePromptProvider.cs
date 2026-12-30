@@ -3,8 +3,10 @@ using EngineeringIntelligence.Application;
 
 namespace EngineeringIntelligence.Infrastructure;
 
-public sealed class FilePromptProvider : IPromptProvider
+public sealed class FilePromptProvider : IPromptProvider, ISemanticCachePromptProvider
 {
+    public async Task<(string Prompt, string Version)> GetAsync(CancellationToken token) =>
+        (await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Prompts", "EngineeringKnowledge", "v1", "system.txt"), token), "engineering-knowledge-v1");
     private readonly string _promptsDirectory;
 
     public FilePromptProvider()

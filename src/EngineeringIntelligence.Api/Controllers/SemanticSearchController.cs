@@ -9,10 +9,12 @@ namespace EngineeringIntelligence.Api.Controllers;
 [ApiController]
 [Route("api/semantic-search")]
 [EnableRateLimiting("ai-api")]
-public sealed class SemanticSearchController(ISemanticSearchService service, IOptions<VectorSearchOptions> searchOptions) : ControllerBase
+public sealed class SemanticSearchController(ISemanticSearchService service, IOptions<VectorSearchOptions> searchOptions,
+    IOptions<EmbeddingVersioningOptions>? versioning = null) : ControllerBase
 {
     [HttpPost("documents")]
     [ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(object), StatusCodes.Status202Accepted)]
     [ProducesResponseType(typeof(string), StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> IndexDocument([FromBody] IndexDocumentRequest request, CancellationToken cancellationToken)
     {
@@ -20,6 +22,8 @@ public sealed class SemanticSearchController(ISemanticSearchService service, IOp
             return BadRequest("Id, title and content are required.");
 
         await service.IndexAsync(request, cancellationToken);
+        if (versioning?.Value.Enabled == true)
+            return Accepted(new { request.Id, request.Title, Indexed = false, Status = "Queued", ActiveVersionUrl = "/api/embedding-versions/active" });
         return Ok(new { request.Id, request.Title, Indexed = true });
     }
 

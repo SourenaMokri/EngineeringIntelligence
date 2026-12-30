@@ -9,6 +9,16 @@ public static class ServiceRegistration
 {
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
+        services.AddOptions<SemanticCacheOptions>().BindConfiguration(SemanticCacheOptions.SectionName)
+            .Validate(o => o.IsValid(), "Invalid semantic cache configuration.").ValidateOnStart();
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<ICacheKeyGenerator, CacheKeyGenerator>();
+        services.AddSingleton<ICacheEligibilityPolicy, CacheEligibilityPolicy>();
+        services.AddSingleton<ISemanticMatchValidator, SemanticMatchValidator>();
+        services.AddSingleton<CacheRequestCoordinator>();
+        services.AddSingleton<CacheInfrastructureGuard>();
+        services.AddScoped<ISemanticCacheService, SemanticCacheService>();
+        services.AddScoped<SemanticCacheEvaluationService>();
         services.AddOptions<RetrievalQualityGates>()
             .BindConfiguration(RetrievalQualityGates.SectionName)
             .Validate(gates => gates.IsValid(), "Invalid retrieval quality gates configuration.")
@@ -23,6 +33,20 @@ public static class ServiceRegistration
         services.AddScoped<IEngineeringAnalysisWorkflow, EngineeringAnalysisWorkflow>();
         services.AddScoped<IEmbeddingComparisonService, EmbeddingComparisonService>();
         services.AddScoped<ISemanticSearchService, SemanticSearchService>();
+        services.AddScoped<IEmbeddingVersionResolver, EmbeddingVersionResolver>();
+        services.AddSingleton<IContentHashService, ContentHashService>();
+        services.AddScoped<VersionedIndexingService>();
+        services.AddScoped<EmbeddingRetrievalContext>();
+        services.AddSingleton<EmbeddingChunker>();
+        services.AddScoped<ReindexJobProcessor>();
+        services.AddScoped<EmbeddingVersionComparisonService>();
+        services.AddOptions<EmbeddingVersioningOptions>().BindConfiguration(EmbeddingVersioningOptions.SectionName)
+            .PostConfigure(o => { if (o.RequiredStrategies.Length == 0) o.RequiredStrategies = ["semantic", "hybrid", "reranked"]; })
+            .Validate(o => o.BatchSize is >= 1 and <= 1000 && o.Concurrency is >= 1 and <= 20 && o.PollSeconds is >= 1 and <= 60
+                && o.LeaseSeconds is >= 30 and <= 3600 && o.MaxReconciliationPasses is >= 1 and <= 100
+                && o.RequiredStrategies.Length > 0 && o.RequiredStrategies.Distinct(StringComparer.OrdinalIgnoreCase).Count() == o.RequiredStrategies.Length
+                && o.RequiredStrategies.All(s => s is "semantic" or "keyword" or "hybrid" or "reranked"), "Invalid embedding versioning options.")
+            .ValidateOnStart();
         services.AddScoped<IRetrievalStrategy, SemanticSearchStrategy>();
         services.AddScoped<IRetrievalStrategy, KeywordSearchStrategy>();
         services.AddScoped<IRetrievalStrategy, HybridSearchStrategy>();
