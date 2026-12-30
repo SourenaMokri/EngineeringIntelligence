@@ -5,16 +5,15 @@ namespace EngineeringIntelligence.Infrastructure;
 
 public sealed class DevelopmentTenantContext(IConfiguration configuration, IHostEnvironment environment) : ITenantContext
 {
-    public string TenantId
+    private readonly Lazy<string> _tenantId = new(() =>
     {
-        get
-        {
-            if (!environment.IsDevelopment())
-                throw new InvalidOperationException("An authenticated tenant context must be configured outside Development.");
-            var tenantId = configuration["Lab:TenantId"];
-            if (string.IsNullOrWhiteSpace(tenantId))
-                throw new InvalidOperationException("Lab:TenantId is required in Development.");
-            return tenantId;
-        }
-    }
+        if (!environment.IsDevelopment())
+            throw new InvalidOperationException("An authenticated tenant context must be configured outside Development.");
+        var tenantId = configuration["Lab:TenantId"];
+        if (string.IsNullOrWhiteSpace(tenantId))
+            throw new InvalidOperationException("Lab:TenantId is required in Development.");
+        return tenantId;
+    });
+
+    public string TenantId => _tenantId.Value;
 }

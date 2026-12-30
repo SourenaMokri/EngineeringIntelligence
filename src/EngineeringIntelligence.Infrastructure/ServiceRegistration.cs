@@ -13,12 +13,20 @@ public static class ServiceRegistration
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddMemoryCache();
+        services.AddSingleton<IEvaluationDatasetStore, FileEvaluationDatasetStore>();
+        services.AddOptions<HybridSearchOptions>().BindConfiguration(HybridSearchOptions.SectionName)
+            .Validate(o => o.RrfK > 0 && o.CandidateMultiplier is >= 1 and <= 100 && o.MaxCandidates >= 20 && o.MaxCandidates <= CandidateRetrievalLimits.Maximum
+                && o.BranchTimeoutSeconds is >= 1 and <= 120 && double.IsFinite(o.SemanticWeight) && double.IsFinite(o.KeywordWeight)
+                && o.SemanticWeight > 0 && o.KeywordWeight > 0, "Invalid hybrid search configuration.")
+            .ValidateOnStart();
+        services.AddScoped<ISemanticRetriever, SemanticRetriever>();
+        services.AddScoped<IKeywordRetriever, KeywordRetriever>();
         services.AddOptions<KeywordSearchOptions>().BindConfiguration(KeywordSearchOptions.SectionName)
             .Validate(x => x.MaxTopK is >= 1 and <= 100, "KeywordSearch MaxTopK must be between 1 and 100.")
             .Validate(x => x.DefaultTopK >= 1 && x.DefaultTopK <= x.MaxTopK, "KeywordSearch DefaultTopK must be within MaxTopK.")
             .Validate(x => x.MaxQueryLength is >= 1 and <= 10000, "KeywordSearch MaxQueryLength must be between 1 and 10000.")
             .ValidateOnStart();
-        services.AddScoped<IKeywordRetriever, PostgresKeywordRetriever>();
+        services.AddScoped<IKeywordSearchStore, PostgresKeywordRetriever>();
         services.AddOptions<VectorSearchOptions>().BindConfiguration(VectorSearchOptions.SectionName)
             .Validate(x => x.HnswEfSearch is >= 1 and <= 1000, "VectorSearch HnswEfSearch must be between 1 and 1000.")
             .Validate(x => x.MaxTopK is >= 1 and <= 1000, "VectorSearch MaxTopK must be between 1 and 1000.")

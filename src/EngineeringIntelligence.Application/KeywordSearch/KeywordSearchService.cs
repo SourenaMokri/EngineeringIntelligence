@@ -4,10 +4,20 @@ using Microsoft.Extensions.Options;
 
 namespace EngineeringIntelligence.Application;
 
-public sealed class KeywordSearchService(IKeywordRetriever retriever, IOptions<KeywordSearchOptions> options,
+public sealed class KeywordSearchService(IKeywordSearchStore retriever, IOptions<KeywordSearchOptions> options,
     ILogger<KeywordSearchService> logger) : IKeywordSearchService
 {
-    public async Task<KeywordSearchResponse> SearchAsync(KeywordSearchRequest request, CancellationToken cancellationToken)
+    public Task<KeywordSearchResponse> SearchAsync(KeywordSearchRequest request, CancellationToken cancellationToken)
+        => SearchCoreAsync(request, cancellationToken, false);
+
+    public async Task<IReadOnlyList<SearchCandidate>> RetrieveCandidatesAsync(string query, int candidateK, MetadataFilter? filters, CancellationToken cancellationToken)
+    {
+        CandidateRetrievalLimits.Validate(candidateK);
+        return (await SearchCoreAsync(new KeywordSearchRequest(query, candidateK, filters), cancellationToken, true)).Results
+            .Select(result => new SearchCandidate(result.ChunkId, result.DocumentId, result.Content, result.LexicalScore)).ToArray();
+    }
+
+    private async Task<KeywordSearchResponse> SearchCoreAsync(KeywordSearchRequest request, CancellationToken cancellationToken, bool candidateRetrieval)
     {
         var started = Stopwatch.GetTimestamp();
         using var activity = AiTelemetry.ActivitySource.StartActivity("ai.keyword.search");
@@ -21,14 +31,15 @@ public sealed class KeywordSearchService(IKeywordRetriever retriever, IOptions<K
             if (string.IsNullOrWhiteSpace(request.Query)) throw new KeywordSearchValidationException("Query is required.");
             if (request.Query.Length > settings.MaxQueryLength) throw new KeywordSearchValidationException($"Query must not exceed {settings.MaxQueryLength} characters.");
             var topK = request.TopK ?? settings.DefaultTopK;
-            if (topK < 1 || topK > settings.MaxTopK) throw new KeywordSearchValidationException($"TopK must be between 1 and {settings.MaxTopK}.");
+            var maximum = candidateRetrieval ? CandidateRetrievalLimits.Maximum : settings.MaxTopK;
+            if (topK < 1 || topK > maximum) throw new KeywordSearchValidationException($"TopK must be between 1 and {maximum}.");
             MetadataJson.ValidateFilters(request.Filters);
             var code = DocumentIdentifiers.ExactCode(request.Query);
             matchType = code is null ? "full_text" : "exact_identifier";
             activity?.SetTag("search.match_type", matchType);
             activity?.SetTag("search.top_k", topK);
             activity?.SetTag("search.filters.count", request.Filters?.CountActiveFilters() ?? 0);
-            var hits = await retriever.SearchAsync(new KeywordRetrievalRequest(request.Query, topK, request.Filters, code), cancellationToken);
+            var hits = await retriever.SearchAsync(new KeywordRetrievalRequest(request.Query, topK, request.Filters, code, candidateRetrieval), cancellationToken);
             KeywordSearchResult[] results;
             using (var processing = AiTelemetry.ActivitySource.StartActivity("ai.keyword.results.process"))
             {

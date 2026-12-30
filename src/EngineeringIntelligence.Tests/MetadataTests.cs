@@ -11,6 +11,17 @@ namespace EngineeringIntelligence.Tests;
 public sealed class MetadataTests
 {
     [Fact]
+    public void DevelopmentTenant_SnapshotsOneTrustedTenantForParallelBranches()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Lab:TenantId"] = "tenant-a" }).Build();
+        var context = new DevelopmentTenantContext(config, new TestEnvironment());
+        Assert.Equal("tenant-a", context.TenantId);
+        config["Lab:TenantId"] = "tenant-b";
+        Assert.Equal("tenant-a", context.TenantId);
+        Assert.Equal("tenant-b", new DevelopmentTenantContext(config, new TestEnvironment()).TenantId);
+    }
+
+    [Fact]
     public void Serialization_OmitsNullsUsesCamelCaseAndTreatsEmptyFiltersAsUnrestricted()
     {
         Assert.Equal("{}", MetadataJson.Serialize(null));

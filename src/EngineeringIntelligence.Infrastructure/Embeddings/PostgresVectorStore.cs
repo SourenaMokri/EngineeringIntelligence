@@ -59,12 +59,19 @@ public sealed class PostgresVectorStore(
         if (await command.ExecuteNonQueryAsync(cancellationToken) == 0) throw new DocumentConflictException();
     }
 
-    public async Task<IReadOnlyList<SemanticSearchResult>> SearchAsync(
+    public Task<IReadOnlyList<SemanticSearchResult>> SearchAsync(
         float[] queryEmbedding,
         int topK,
         double? minimumScore,
         CancellationToken cancellationToken,
-        MetadataFilter? filters = null)
+        MetadataFilter? filters = null) => SearchCoreAsync(queryEmbedding, topK, minimumScore, cancellationToken, filters, false);
+
+    public Task<IReadOnlyList<SemanticSearchResult>> SearchCandidatesAsync(float[] queryEmbedding, int candidateK,
+        CancellationToken cancellationToken, MetadataFilter? filters = null)
+        => SearchCoreAsync(queryEmbedding, candidateK, null, cancellationToken, filters, true);
+
+    private async Task<IReadOnlyList<SemanticSearchResult>> SearchCoreAsync(float[] queryEmbedding, int topK,
+        double? minimumScore, CancellationToken cancellationToken, MetadataFilter? filters, bool candidateRetrieval)
     {
         const string sql = """
             SELECT
@@ -94,7 +101,7 @@ public sealed class PostgresVectorStore(
         var status = "success";
         try
         {
-            var efSearch = options.Value.GetEffectiveEfSearch(topK);
+            var efSearch = candidateRetrieval ? options.Value.GetCandidateEfSearch(topK) : options.Value.GetEffectiveEfSearch(topK);
             var filterJson = MetadataJson.SerializeFilters(filters);
             var tenantId = tenantContext.TenantId;
             activity?.SetTag("vector.ef_search", efSearch);

@@ -138,9 +138,9 @@ public sealed class KeywordSearchTests
         Assert.All(documents, document => { MetadataJson.Validate(document.Metadata); Assert.NotNull(document.Metadata!.Service); Assert.NotNull(document.Metadata.Team); });
     }
 
-    private static KeywordSearchService Service(IKeywordRetriever retriever) => new(retriever, Options.Create(new KeywordSearchOptions()), NullLogger<KeywordSearchService>.Instance);
+    private static KeywordSearchService Service(IKeywordSearchStore retriever) => new(retriever, Options.Create(new KeywordSearchOptions()), NullLogger<KeywordSearchService>.Instance);
 
-    private sealed class FakeRetriever : IKeywordRetriever
+    private sealed class FakeRetriever : IKeywordSearchStore
     {
         public int Calls { get; private set; }
         public KeywordRetrievalRequest? Last { get; private set; }

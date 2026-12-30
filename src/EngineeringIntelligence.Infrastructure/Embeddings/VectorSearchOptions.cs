@@ -1,3 +1,5 @@
+using EngineeringIntelligence.AI.Core;
+
 namespace EngineeringIntelligence.Infrastructure;
 
 public sealed class VectorSearchOptions
@@ -12,5 +14,11 @@ public sealed class VectorSearchOptions
         if (topK < 1 || topK > MaxTopK)
             throw new ArgumentOutOfRangeException(nameof(topK), $"TopK must be between 1 and {MaxTopK}.");
         return Math.Max(HnswEfSearch, topK);
+    }
+
+    public int GetCandidateEfSearch(int candidateK)
+    {
+        CandidateRetrievalLimits.Validate(candidateK);
+        return Math.Max(HnswEfSearch, candidateK);
     }
 }

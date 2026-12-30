@@ -68,6 +68,8 @@ public sealed class AiExceptionHandler : IExceptionHandler
 
         var error = exception switch
         {
+            HybridSearchValidationException validation => (400, "Invalid hybrid search request", validation.Message),
+            RetrievalUnavailableException => (503, "Search retrieval unavailable", "Search retrieval is unavailable."),
             KeywordSearchValidationException validation => (400, "Invalid keyword search request", validation.Message),
             InvalidMetadataException metadata => (400, "Invalid metadata", metadata.Message),
             DocumentConflictException => (409, "Document conflict", "The document ID is unavailable for this tenant."),

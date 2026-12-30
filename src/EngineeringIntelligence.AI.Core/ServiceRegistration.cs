@@ -94,6 +94,7 @@ public static class ServiceRegistration
         services.AddSingleton<IConversationContextBuilder, ConversationContextBuilder>();
         services.AddScoped<RoutedChatService>();
         services.AddScoped<IChatService, ChatService>();
+        services.AddScoped<IRerankingModel, BedrockRerankingModel>();
         return services;
     }
 }

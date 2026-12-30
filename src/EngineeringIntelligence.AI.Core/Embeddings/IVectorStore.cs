@@ -15,4 +15,7 @@ public interface IVectorStore
 
     Task<int> CountAsync(
         CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<SemanticSearchResult>> SearchCandidatesAsync(float[] queryEmbedding, int candidateK,
+        CancellationToken cancellationToken, MetadataFilter? filters = null);
 }

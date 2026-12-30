@@ -2,6 +2,30 @@
 
 A .NET 10 modular monolith for Applied AI Engineering Module 2, Sections 2.1–2.14, and Module 3 embeddings and semantic search. The ASP.NET Core controller-based API remains the only deployable application and runs on port **5000**. Amazon Nova Micro, the existing AWS credential chain, in-memory conversation/job storage and the external Docker observability stack are retained. Vector documents use PostgreSQL with pgvector.
 
+## Module 3.8: Hybrid search and Reciprocal Rank Fusion
+
+`POST http://localhost:5000/api/search/hybrid` runs the existing semantic and keyword
+services concurrently and combines their ranked candidates using weighted RRF.
+Existing endpoints remain unchanged. Public topK defaults to 5 (maximum 20); internal
+candidate retrieval supports up to 100 independently of public semantic/keyword limits.
+Both branches apply the same trusted tenant and metadata restrictions before ranking.
+Each database operation leases an independent connection from the existing data source.
+
+HybridSearch configuration defaults to RrfK=60, CandidateMultiplier=4,
+MaxCandidates=100, SemanticWeight=1, KeywordWeight=1, EnablePartialResults=true and
+BranchTimeoutSeconds=10. Options are validated at startup. Expected infrastructure
+failures can produce partial results; two failed branches, or one when partial results
+are disabled, return 503 ProblemDetails. Caller cancellation, validation, access denial
+and unexpected errors propagate through existing error handling.
+
+Optional diagnostics retain original retrieval scores, ranks, RRF contributions,
+candidate counts and durations. Existing OpenTelemetry exports the four search.hybrid
+spans and ai.hybrid.search metrics without query/content/embedding values. No schema
+migration or new package is required. Live hybrid calls use the existing Bedrock model.
+See the [Section 3.8 guide](docs/section-3.8/README.md) and import the
+[Postman collection](postman/Section-3.8.postman_collection.json) for examples,
+configuration, failure scenarios and verification details.
+
 ## Module 3.7: PostgreSQL full-text keyword search
 
 `POST http://localhost:5000/api/search/keyword` adds English PostgreSQL full-text
@@ -18,7 +42,8 @@ metadata fields service/team/source/errorCodes support engineering identifiers a
 source references. Ingestion deterministically extracts recognized error codes;
 whole-code queries select exact structured identifiers separately from linguistic
 matching. Existing metadata is not rewritten by the migration. Semantic ingestion
-still embeds only title/newline/content. No hybrid search, RRF or reranking is added.
+still embeds only title/newline/content. Section 3.8 adds hybrid search and RRF over
+these existing services; reranking remains outside the current implementation.
 
 Apply `database/migrations/005-keyword-search.up.sql` after 003/004, restart the API,
 and optionally run `powershell -File scripts/Seed-Section37.ps1` to seed 20 development
@@ -341,6 +366,7 @@ JSON uses the existing web/camel-case serialization and string enum names. Valid
 | `POST /api/semantic-search/documents` | `{ id, title, content }` → `{ id, title, indexed }` |
 | `POST /api/semantic-search/search` | `{ query, topK?, minimumScore? }` → `SemanticSearchResponse` |
 | `POST /api/search/keyword` | `{ query, topK?, filters? }` → `KeywordSearchResponse` with lexical scores, ranks, metadata and sources |
+| `POST /api/search/hybrid` | `{ query, topK?, filters?, includeDiagnostics? }` → fused results, partial status and optional RRF diagnostics |
 | `POST /api/ai/chat/stream` | `{ prompt }` → SSE `ChatStreamEvent`: delta, stop, usage, completed/error |
 | `POST /api/ai/chat/cached` | `{ prompt }` → `{ response, cached }` |
 | `POST /api/ai/chat/tools` | `{ message }` → `ToolChatResponse` with tool execution results and token counts |
@@ -368,7 +394,7 @@ JSON uses the existing web/camel-case serialization and string enum names. Valid
 | `POST /api/ai/resilience/simulate/{scenario}` * | → `AiSimulationResult` |
 | `GET /api/debug/meeting-schema` * | → JSON schema |
 
-\* Development-only routes, unchanged. There are 35 controller route/method combinations in Development and 29 in Production, plus the two framework health-probe routes in both environments. Authentication remains unchanged. The controller migration adds the Development-only framework documentation route `GET /openapi/v1.json`, separately from the controller routes.
+\* Development-only routes, unchanged. There are 36 controller route/method combinations in Development and 30 in Production, plus the two framework health-probe routes in both environments. Authentication remains unchanged. The controller migration adds the Development-only framework documentation route `GET /openapi/v1.json`, separately from the controller routes.
 
 ## Testing
 
@@ -378,7 +404,7 @@ dotnet format EngineeringIntelligence.slnx --no-restore --verify-no-changes
 dotnet publish src/EngineeringIntelligence.Api -c Release -o artifacts/publish
 ```
 
-Current validation: Release solution build succeeded with **0 warnings and 0 errors**; **234 unit/fake-SDK tests and 150 integration tests passed (384 total)** with the opt-in local PostgreSQL connection enabled. Integration coverage includes 134 HTTP tests and 16 live PostgreSQL tests; normal runs explicitly skip those 16 database tests. Section 3.7 adds real full-text syntax/stemming/stop-word tests, exact identifier matching, deterministic ranking/limits, metadata/tenant predicates, real database cancellation, generated-column migration/update checks and an end-to-end 20-document seed/keyword/semantic comparison using fake embeddings. No tests call AWS. Migration 005 was applied locally and verified to preserve all six existing documents, contents, embeddings, metadata and vector indexes. Postman JSON/seed-script syntax were checked; live Bedrock seeding, Postman UI execution, live Grafana delivery and production authentication remain manual/unverified. Existing correlation, resilience, vector search and Module 2 tests remain. The launch profile stays on port 5000.
+Current validation: Release solution build succeeded with **0 warnings and 0 errors**; **267 unit/fake-SDK tests and 159 integration tests passed (426 total)** with the opt-in local PostgreSQL connection enabled. Integration coverage includes 140 HTTP tests and 19 real PostgreSQL tests; default runs skip the database tests without a configured connection. Hybrid tests verify RRF, partial failures, timeouts, cancellation, tenant/metadata restrictions, internal candidate depth and concurrent independent PostgreSQL backends. Automated embeddings are fake: no test calls AWS. Postman JSON was validated; live Bedrock comparisons, Postman UI execution, live Grafana delivery and production authentication remain manual/unverified. The launch profile stays on port 5000.
 
 Tests use fake AI providers or an overridden AWS client with dummy credentials. They do not contact Bedrock, require real AWS credentials or incur model charges. Coverage includes workflow stage counts/concurrency/cancellation, provider/tool mapping, retry/fallback/capacity/budget accounting, streaming cancellation and non-replay, JSON validation, prompt escaping, conversation isolation/trimming, routing, DI, route inventory and HTTP contracts. HTTP tests omit background/exporter hosted services; worker behavior is covered separately in the existing fake-SDK tests.
 
