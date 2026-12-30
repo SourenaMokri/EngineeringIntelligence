@@ -24,6 +24,15 @@ Paths below are under `src/`.
 
 ## Configuration and practical limits
 
+Section 4.1 adds application-only contracts in `EngineeringIntelligence.Application/Rag/`. Requests default to five results, no metadata filters and reranking disabled. Evidence keeps string document/chunk IDs, title, content, source metadata and separate retrieval/optional reranking scores. Context evidence, prompt evidence and response sources default to empty collections. `RagPrompt` wraps the existing provider-neutral `PromptTemplate`; `RagIngestionRequest` wraps `IndexDocumentRequest`. Trusted tenant identity remains the responsibility of future implementations via `ITenantContext`, not caller-supplied request fields. No orchestration, ingestion, endpoints, registrations or schema changes are included.
+
+The requirement references supplied C# definitions, but none accompany it in the repository; contract shapes follow existing application records. Existing retrieval mapping limits for future adapters:
+
+- `SearchCandidate` has the necessary evidence fields, but legacy semantic candidate retrieval currently drops title/metadata when constructing candidates. The semantic search response has metadata/title but no distinct chunk ID.
+- `HybridSearchResult` has document/chunk IDs, content and fusion score, but omits title/metadata. Its semantic/keyword ranks, branch scores and fusion contributions have no dedicated `RagEvidence` fields.
+- `RerankedResult` has chunk ID, content and both scores (`RelevanceScore` maps to `RerankScore`), but omits document ID/title/metadata; retain original candidates to recover them. `OriginalRank` and `NewRank` have no dedicated evidence fields.
+- Keyword result `Rank` and response-level timings, counts, partial/failure state, diagnostics and reranker/fallback details are not evidence fields. No adapters are implemented in Section 4.1.
+
 - `EngineeringIntelligence.Api/appsettings.json` disables `EmbeddingVersioning.Enabled` and `SemanticCache.Enabled` by default. Lifecycle routes additionally require Development and versioning enabled. Cache administration/evaluation/ask routes are Development-only; disabled caching still permits uncached generation through ask. Enabled caching requires a usable active embedding version and the cache migration.
 - `docker-compose.yml` has an optional `api` profile that enables semantic caching and supplies local DB/Redis endpoints; it does not apply the ordered migrations or enable embedding versioning. Host configuration can override repository defaults.
 - Default chat uses configured Nova Micro; the routing catalog enables only Micro, with Lite/Pro disabled. Model capability declarations do not implement image input in the existing routed chat endpoint. Model access, credentials and inference-profile availability remain environmental requirements.
