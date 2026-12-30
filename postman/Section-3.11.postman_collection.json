@@ -1,0 +1,190 @@
+{
+  "info": {
+    "name": "Engineering Intelligence - Section 3.11 Embedding Versioning",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Development only. Apply migrations 006-010 and enable EmbeddingVersioning first. Re-indexing and version comparisons use Bedrock and incur usage. Run paid requests individually and inspect progress/gates before activation. See docs/section-3.11/README.md."
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000"
+    }
+  ],
+  "item": [
+    {
+      "name": "List versions",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/embedding-versions"
+      }
+    },
+    {
+      "name": "Active version",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/embedding-versions/active"
+      }
+    },
+    {
+      "name": "Create v2",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/embedding-versions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"version\": \"v2\",\n  \"modelId\": \"amazon.titan-embed-text-v2:0\",\n  \"dimensions\": 512,\n  \"normalize\": true,\n  \"chunkSize\": 1000,\n  \"chunkOverlap\": 100,\n  \"chunkingStrategy\": \"FixedCharacters\",\n  \"preprocessingVersion\": \"TitleContentV1\",\n  \"distanceMetric\": \"Cosine\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Start or resume re-index (paid)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/embedding-versions/v2/reindex",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"resume\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Progress",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/embedding-versions/v2/progress"
+      }
+    },
+    {
+      "name": "Cancel re-index",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/embedding-versions/v2/reindex",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"cancel\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Compare versions (paid)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/evaluation/retrieval/compare-versions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"baselineVersion\": \"v1\",\n  \"candidateVersion\": \"v2\",\n  \"datasetId\": \"local-documents-v1\",\n  \"strategies\": [\n    \"semantic\",\n    \"hybrid\",\n    \"reranked\"\n  ],\n  \"topK\": 3\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Activate evaluated v2",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{baseUrl}}/api/embedding-versions/v2/activate"
+      }
+    },
+    {
+      "name": "Synchronize retired v1 (paid)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/embedding-versions/v1/reindex",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"resume\": true\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Evaluate rollback candidate (paid)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/evaluation/retrieval/compare-versions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"baselineVersion\": \"v2\",\n  \"candidateVersion\": \"v1\",\n  \"datasetId\": \"local-documents-v1\",\n  \"strategies\": [\n    \"semantic\",\n    \"hybrid\",\n    \"reranked\"\n  ],\n  \"topK\": 3\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Rollback synchronized v1",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": "{{baseUrl}}/api/embedding-versions/v1/rollback"
+      }
+    }
+  ]
+}

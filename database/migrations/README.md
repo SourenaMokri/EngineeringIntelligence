@@ -9,6 +9,37 @@ recreate the PostgreSQL volume.
 | `003-vector-documents-hnsw.up.sql` | HNSW cosine index on the existing vector(1024) column |
 | `004-vector-document-metadata.up.sql` | Tenant ownership, JSONB metadata and filtering indexes |
 | `005-keyword-search.up.sql` | Stored English TSVECTOR from content, plus GIN full-text index |
+| `006-embedding-versions.up.sql` | Embedding version metadata, lifecycle constraints and at most one Active version |
+| `007-versioned-embeddings.up.sql` | Version-linked pgvector embeddings, unique version/chunk pairs and lookup indexes |
+| `008-versioned-embedding-text-identifiers.up.sql` | Convert document/chunk identifiers to TEXT while preserving existing rows |
+| `009-embedding-index-lifecycle.up.sql` | Revision tracking, immutable configuration, dimensions, durable jobs and release evidence |
+| `010-register-existing-v1.up.sql` | Validate/copy compatible legacy vectors into v1 without model calls |
+
+For Module 3.11 migration commands and verified legacy assumptions, see the
+[Section 3.11 guide](../../docs/section-3.11/README.md). Apply 009 once; unlike
+006/007/008/010 it is not a repeatable bootstrap script.
+
+Migration 006 adds the `embedding_versions` table independently of existing vector
+rows. The partial unique index `ux_embedding_versions_active` permits at most one
+`Active` record while allowing multiple versions in other lifecycle states. Both
+the table and index can be created repeatedly. The down migration removes an empty
+table and refuses rollback while version records exist. Apply the up migration
+explicitly after 005 using the same PostgreSQL migration procedure below.
+
+Migration 007 adds `versioned_embeddings`, referencing `embedding_versions`, with
+the requested UUID document/chunk keys and an unconstrained-dimension `VECTOR`
+column. Apply 008 immediately after 007 to align document/chunk identifiers with
+existing retrieval text IDs such as `doc-001`. The down
+migration refuses to remove nonempty embedding storage. Roll back in reverse
+order (008, 007, then 006) so foreign-key dependencies are respected.
+
+Migration 008 converts only `document_id` and `chunk_id` to TEXT using their existing
+values. Embedding record/version IDs remain UUID; vectors, hashes, timestamps,
+indexes and constraints are preserved. No embeddings are deleted or regenerated,
+and `vector_documents` is unchanged. Existing C# retrieval models, SQL mappings and
+API/evaluation contracts already use strings. No identifier mapping is needed.
+The down migration refuses rollback unless every identifier is canonical UUID text,
+so identifiers such as `doc-001` cannot be lost or changed by a downgrade.
 
 For Section 3.7, apply migration 005 after 004. It populates search_vector for legacy
 rows automatically, without changing content, embeddings or metadata. Its separate

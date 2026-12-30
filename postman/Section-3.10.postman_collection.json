@@ -292,6 +292,28 @@
           }
         }
       ]
+    },
+    {
+      "name": "Compare versions (paid)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/evaluation/retrieval/compare-versions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"baselineVersion\": \"v1\",\n  \"candidateVersion\": \"v2\",\n  \"datasetId\": \"local-documents-v1\",\n  \"strategies\": [\n    \"semantic\",\n    \"hybrid\",\n    \"reranked\"\n  ],\n  \"topK\": 3\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
     }
   ]
 }

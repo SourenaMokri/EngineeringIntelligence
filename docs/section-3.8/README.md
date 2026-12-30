@@ -169,6 +169,40 @@ Use Postman's Cancel for caller cancellation; an aborted request need not return
 
 ## OpenTelemetry
 
+### Checking whether keyword retrieval contributed
+
+Calling the embedding service during a hybrid request is expected: the semantic
+branch always needs a query vector. It does not mean the keyword branch was skipped.
+Send `includeDiagnostics: true` and inspect:
+
+- `diagnostics.keywordCandidates`: matches returned by keyword retrieval before fusion.
+- `results[].diagnostics.keywordRank` and `keywordContribution`: whether a returned
+  result received a keyword contribution. A null rank and zero contribution mean it did not.
+- `isPartial` and `failedRetrievers`: a failed/timed-out keyword branch reports
+  `isPartial: true` and includes `keyword`. Zero matches alone are a successful search.
+
+Compare `POST /api/search/keyword` with the same query and filters. Full-text matching
+uses AND between unquoted terms by default; it is not semantic matching. For example,
+`payment timeout` requires both English lexemes in document content, whereas
+`payment OR timeout` accepts either. Metadata and tenant predicates can also remove
+matches. `timeout` and `time out` are different lexical inputs: stemming does not
+join separate words or supply synonyms. Compare the same exact query and filters
+through both endpoints when checking candidate counts.
+Keyword indexing currently covers content, not titles. An exact recognized
+error-code query uses the existing structured errorCodes metadata.
+
+If the Section 3.7 payment examples return zero matches, ensure the example documents
+were actually ingested. The repeatable development script is
+`powershell -File scripts/Seed-Section37.ps1`; it calls the existing embedding service
+for new documents and therefore incurs normal Bedrock charges. It is not run by tests
+or automatically during troubleshooting.
+
+Existing structured logs show `Keyword search completed` with ResultCount and the
+hybrid completion log shows KeywordCount. The `search.hybrid.keyword` and
+`ai.keyword.retrieve.postgresql` spans distinguish a real keyword query from the
+semantic provider call. Fusion can return the same IDs as semantic search while
+changing their scores/order; overlap is not evidence that keyword retrieval was skipped.
+
 The existing EngineeringIntelligence.AI source/meter and OTLP localhost:4318 exporter
 are reused. Required spans are exactly search.hybrid, search.hybrid.semantic,
 search.hybrid.keyword and search.hybrid.fusion. Existing semantic/keyword/provider

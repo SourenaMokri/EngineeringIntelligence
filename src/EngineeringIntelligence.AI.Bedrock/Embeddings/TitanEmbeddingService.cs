@@ -20,30 +20,38 @@ public sealed class TitanEmbeddingService(
     private const double NormalizationTolerance = 0.001;
     private readonly BedrockOptions _options = options.Value;
 
-    public async Task<EmbeddingResult> EmbedAsync(string text, CancellationToken cancellationToken = default)
+    public Task<EmbeddingResult> EmbedAsync(string text, CancellationToken cancellationToken = default)
+        => EmbedAsync(text, new EmbeddingProfile(Guid.Empty, "configured", _options.EmbeddingModel,
+            _options.EmbeddingDimensions, _options.NormalizeEmbeddings), cancellationToken);
+
+    public async Task<EmbeddingResult> EmbedAsync(string text, EmbeddingProfile profile, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentException.ThrowIfNullOrWhiteSpace(profile.ModelId);
+        if (profile.Dimensions is not (256 or 512 or 1024))
+            throw new ArgumentOutOfRangeException(nameof(profile), "Titan embedding dimensions must be 256, 512 or 1024.");
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         if (text.Length > 50_000)
             throw new ArgumentException("Embedding input exceeds 50,000 characters.", nameof(text));
 
         var stopwatch = Stopwatch.StartNew();
         using var operation = observer.Begin("embedding", "generate", simulated: false);
-        operation.Activity?.SetTag("gen_ai.request.model", _options.EmbeddingModel);
-        operation.Activity?.SetTag("ai.embedding.dimensions", _options.EmbeddingDimensions);
-        AiTelemetry.RecordInvocation(_options.EmbeddingModel, streaming: false);
+        operation.Activity?.SetTag("gen_ai.request.model", profile.ModelId);
+        operation.Activity?.SetTag("ai.embedding.dimensions", profile.Dimensions);
+        AiTelemetry.RecordInvocation(profile.ModelId, streaming: false);
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
             var payload = JsonSerializer.SerializeToUtf8Bytes(new
             {
                 inputText = text,
-                dimensions = _options.EmbeddingDimensions,
-                normalize = _options.NormalizeEmbeddings
+                dimensions = profile.Dimensions,
+                normalize = profile.Normalize
             });
             var result = await pipeline.ExecuteAsync(
-                ct => InvokeAttemptAsync(payload, ct, cancellationToken),
+                ct => InvokeAttemptAsync(payload, profile, ct, cancellationToken),
                 cancellationToken,
-                modelId: _options.EmbeddingModel,
+                modelId: profile.ModelId,
                 acquireAttemptLease: async ct => await concurrency.AcquireAsync(ct));
 
             stopwatch.Stop();
@@ -52,8 +60,8 @@ public sealed class TitanEmbeddingService(
             operation.Activity?.SetStatus(ActivityStatusCode.Ok);
             logger.LogInformation(
                 "Generated embedding using {ModelId} with {Dimensions} dimensions and {InputTokens} input tokens in {DurationMs} ms",
-                _options.EmbeddingModel, result.Embedding.Length, result.InputTextTokenCount, stopwatch.ElapsedMilliseconds);
-            return new EmbeddingResult(_options.EmbeddingModel, result.Embedding, result.InputTextTokenCount, stopwatch.ElapsedMilliseconds);
+                profile.ModelId, result.Embedding.Length, result.InputTextTokenCount, stopwatch.ElapsedMilliseconds);
+            return new EmbeddingResult(profile.ModelId, result.Embedding, result.InputTextTokenCount, stopwatch.ElapsedMilliseconds);
         }
         catch (Exception exception)
         {
@@ -67,16 +75,16 @@ public sealed class TitanEmbeddingService(
         }
     }
 
-    private async Task<TitanEmbeddingResponse> InvokeAttemptAsync(byte[] payload, CancellationToken attemptToken, CancellationToken callerToken)
+    private async Task<TitanEmbeddingResponse> InvokeAttemptAsync(byte[] payload, EmbeddingProfile profile, CancellationToken attemptToken, CancellationToken callerToken)
     {
-        using var operation = observer.Begin("model", _options.EmbeddingModel, simulated: false);
+        using var operation = observer.Begin("model", profile.ModelId, simulated: false);
         try
         {
             // A fresh stream is required for every retry; an SDK attempt consumes it.
             using var requestBody = new MemoryStream(payload, writable: false);
             var request = new InvokeModelRequest
             {
-                ModelId = _options.EmbeddingModel,
+                ModelId = profile.ModelId,
                 ContentType = "application/json",
                 Accept = "application/json",
                 Body = requestBody
@@ -92,9 +100,9 @@ public sealed class TitanEmbeddingService(
 
             // Titan has no configured price in the chat ledger. Record known tokens
             // once without inventing a cost estimate or altering Module 2 budgets.
-            AiTelemetry.RecordUsage(_options.EmbeddingModel, result.InputTextTokenCount, 0, estimatedCostUsd: null, simulated: false);
+            AiTelemetry.RecordUsage(profile.ModelId, result.InputTextTokenCount, 0, estimatedCostUsd: null, simulated: false);
             operation.Activity?.SetTag("ai.embedding.dimensions", result.Embedding?.Length ?? 0);
-            ValidateVector(result.Embedding);
+            ValidateVector(result.Embedding, profile);
             return result;
         }
         catch (Exception exception)
@@ -106,11 +114,11 @@ public sealed class TitanEmbeddingService(
         }
     }
 
-    private void ValidateVector(float[]? embedding)
+    private static void ValidateVector(float[]? embedding, EmbeddingProfile profile)
     {
         if (embedding is not { Length: > 0 }) throw new InvalidDataException("Bedrock returned an empty embedding.");
-        if (embedding.Length != _options.EmbeddingDimensions)
-            throw new InvalidDataException($"Expected {_options.EmbeddingDimensions} dimensions but received {embedding.Length}.");
+        if (embedding.Length != profile.Dimensions)
+            throw new InvalidDataException($"Expected {profile.Dimensions} dimensions but received {embedding.Length}.");
 
         var squaredMagnitude = 0d;
         foreach (var value in embedding)
@@ -118,7 +126,7 @@ public sealed class TitanEmbeddingService(
             if (!float.IsFinite(value)) throw new InvalidDataException("Embedding contains invalid numerical values.");
             squaredMagnitude += (double)value * value;
         }
-        if (_options.NormalizeEmbeddings && Math.Abs(Math.Sqrt(squaredMagnitude) - 1d) > NormalizationTolerance)
+        if (profile.Normalize && Math.Abs(Math.Sqrt(squaredMagnitude) - 1d) > NormalizationTolerance)
             throw new InvalidDataException("Embedding magnitude is not approximately one.");
     }
 }

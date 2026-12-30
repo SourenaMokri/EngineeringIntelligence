@@ -68,6 +68,7 @@ public sealed class AiExceptionHandler : IExceptionHandler
 
         var error = exception switch
         {
+            EmbeddingVersionConflictException conflict => (409, "Embedding version conflict", conflict.Message),
             HybridSearchValidationException validation => (400, "Invalid hybrid search request", validation.Message),
             RetrievalUnavailableException => (503, "Search retrieval unavailable", "Search retrieval is unavailable."),
             KeywordSearchValidationException validation => (400, "Invalid keyword search request", validation.Message),

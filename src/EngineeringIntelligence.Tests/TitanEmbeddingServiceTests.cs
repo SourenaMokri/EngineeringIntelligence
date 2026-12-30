@@ -21,6 +21,40 @@ namespace EngineeringIntelligence.Tests;
 public sealed class TitanEmbeddingServiceTests
 {
     [Theory]
+    [InlineData(512, false)]
+    [InlineData(1024, true)]
+    public async Task Embed_UsesExplicitProfileForPayloadModelAndValidation(int dimensions, bool normalize)
+    {
+        var vector = UnitVector(dimensions);
+        if (!normalize) vector[0] = 2;
+        using var client = new FakeBedrockClient { Vector = vector, FailuresRemaining = 1 };
+        using var fixture = new Fixture(client, dimensions: 256, normalize: !normalize);
+        IEmbeddingService service = fixture.Service;
+        var profile = new EmbeddingProfile(Guid.NewGuid(), "v2", "profile-model", dimensions, normalize);
+        var result = await service.EmbedAsync("text", profile);
+        Assert.Equal(profile.ModelId, result.ModelId);
+        Assert.Equal(vector, result.Embedding);
+        Assert.All(client.ModelIds, model => Assert.Equal(profile.ModelId, model));
+        Assert.Equal(2, client.RequestBodies.Count);
+        Assert.Single(client.RequestBodies.Distinct());
+        using var payload = JsonDocument.Parse(client.RequestBodies[0]);
+        Assert.Equal(dimensions, payload.RootElement.GetProperty("dimensions").GetInt32());
+        Assert.Equal(normalize, payload.RootElement.GetProperty("normalize").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Embed_RejectsResponseMatchingConfigurationInsteadOfProfile()
+    {
+        using var client = new FakeBedrockClient { Vector = UnitVector(256) };
+        using var fixture = new Fixture(client);
+        var profile = new EmbeddingProfile(Guid.NewGuid(), "v2", "profile-model", 512, true);
+        var error = await Assert.ThrowsAsync<AiProviderException>(() => fixture.Service.EmbedAsync("text", profile));
+        Assert.Equal(AiProviderFailure.InvalidResponse, error.Failure);
+        Assert.Contains("Expected 512 dimensions", error.InnerException!.Message);
+        Assert.Single(client.RequestBodies);
+    }
+
+    [Theory]
     [InlineData(256)]
     [InlineData(512)]
     [InlineData(1024)]

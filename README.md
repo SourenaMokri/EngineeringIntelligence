@@ -1,5 +1,13 @@
 # Engineering Intelligence Platform
 
+## Module 3.11: Embedding versioning and re-indexing
+
+Durable incremental re-indexing, revision-aware activation/rollback, and embedding
+version comparisons extend the existing retrieval services. See the
+[Section 3.11 guide](docs/section-3.11/README.md) for migrations, configuration and
+Postman verification. Versioning stays disabled until explicitly configured;
+no paid full Bedrock re-index runs automatically.
+
 A .NET 10 modular monolith for Applied AI Engineering Module 2, Sections 2.1–2.14, and Module 3 embeddings and semantic search. The ASP.NET Core controller-based API remains the only deployable application and runs on port **5000**. Amazon Nova Micro, the existing AWS credential chain, in-memory conversation/job storage and the external Docker observability stack are retained. Vector documents use PostgreSQL with pgvector.
 
 ## Module 3.8: Hybrid search and Reciprocal Rank Fusion

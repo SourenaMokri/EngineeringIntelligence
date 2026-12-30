@@ -5,7 +5,8 @@ using Microsoft.Extensions.Options;
 namespace EngineeringIntelligence.Application;
 
 public sealed class HybridSearchService(ISemanticRetriever semantic, IKeywordRetriever keyword, IRankFusionService fusion,
-    IOptions<HybridSearchOptions> options, ILogger<HybridSearchService> logger) : IHybridSearchService
+    IOptions<HybridSearchOptions> options, ILogger<HybridSearchService> logger,
+    EmbeddingRetrievalContext? versionContext = null) : IHybridSearchService
 {
     private readonly HybridSearchOptions _options = options.Value;
 
@@ -16,6 +17,8 @@ public sealed class HybridSearchService(ISemanticRetriever semantic, IKeywordRet
         if (request.Query.Length > 2000) throw new HybridSearchValidationException("Query must not exceed 2000 characters.");
         if (request.TopK is < 1 or > 20) throw new HybridSearchValidationException("TopK must be between 1 and 20.");
         MetadataJson.ValidateFilters(request.Filters);
+        using var versionPin = versionContext?.Enabled == true
+            ? versionContext.Pin(await versionContext.ResolveAsync(cancellationToken)) : null;
         var totalTimer = Stopwatch.StartNew();
         using var activity = AiTelemetry.ActivitySource.StartActivity("search.hybrid");
         var candidateK = Math.Min(request.TopK * _options.CandidateMultiplier, _options.MaxCandidates);

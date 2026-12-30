@@ -43,6 +43,10 @@ public static class ServiceRegistration
         });
         services.AddScoped<ITenantContext, DevelopmentTenantContext>();
         services.AddScoped<IVectorStore, PostgresVectorStore>();
+        services.AddScoped<PostgresEmbeddingVersionRepository>();
+        services.AddScoped<IEmbeddingVersionRepository>(sp => sp.GetRequiredService<PostgresEmbeddingVersionRepository>());
+        services.AddScoped<IEmbeddingIndexStore>(sp => sp.GetRequiredService<PostgresEmbeddingVersionRepository>());
+        services.AddScoped<IVersionedEmbeddingRepository, PostgresVersionedEmbeddingRepository>();
         services.AddSingleton<IPromptProvider, FilePromptProvider>();
         services.AddScoped<IChatCacheService, ChatCacheService>();
         services.AddSingleton<EngineeringTools>();
@@ -53,6 +57,7 @@ public static class ServiceRegistration
         services.AddSingleton<IAiJobQueue>(sp => new AiJobQueue(sp.GetRequiredService<IOptions<AiJobOptions>>().Value.QueueCapacity));
         services.AddHostedService<AiJobWorker>();
         services.AddHostedService<AiJobCleanupWorker>();
+        services.AddHostedService<ReindexWorker>();
         services.AddHostedService<CapacityMetricsRegistration>();
         return services;
     }

@@ -12,6 +12,87 @@ namespace EngineeringIntelligence.IntegrationTests;
 public sealed partial class PostgresVectorSearchTests
 {
     [PostgresFact]
+    public async Task HybridAndStandaloneKeyword_UseIdenticalFullTextMatchingForDatabaseQueries()
+    {
+        await PutText("doc-001", "Investigate exhausted database connection pools by checking connection disposal, long running transactions, active connections and maximum pool size. Ensure all database connections are disposed correctly using await using.");
+        await PutText("doc-004", "Database queries may time out due to missing indexes, inefficient SQL queries, blocking transactions or excessive database workload. Review query execution plans and investigate slow queries.");
+        await using var factory = KeywordApi();
+        using var client = factory.CreateClient();
+        foreach (var (query, expectedMatches) in new[] { ("database", 2), ("database timeout", 0), ("database time out", 1) })
+        {
+            var keyword = await client.PostAsJsonAsync("/api/search/keyword", new { query, topK = 5 });
+            Assert.Equal(HttpStatusCode.OK, keyword.StatusCode);
+            var keywordBody = await keyword.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(expectedMatches, keywordBody.GetProperty("resultCount").GetInt32());
+
+            var hybrid = await client.PostAsJsonAsync("/api/search/hybrid", new { query, topK = 5, includeDiagnostics = true });
+            Assert.Equal(HttpStatusCode.OK, hybrid.StatusCode);
+            var body = await hybrid.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(expectedMatches, body.GetProperty("diagnostics").GetProperty("keywordCandidates").GetInt32());
+            Assert.False(body.GetProperty("isPartial").GetBoolean());
+            foreach (var hit in keywordBody.GetProperty("results").EnumerateArray())
+            {
+                var fused = Assert.Single(body.GetProperty("results").EnumerateArray(), result =>
+                    result.GetProperty("chunkId").GetString() == hit.GetProperty("chunkId").GetString());
+                Assert.Equal(hit.GetProperty("rank").GetInt32(), fused.GetProperty("diagnostics").GetProperty("keywordRank").GetInt32());
+                Assert.True(fused.GetProperty("diagnostics").GetProperty("keywordContribution").GetDouble() > 0);
+            }
+        }
+        Assert.Equal(3, factory.Embeddings.Calls); // Only the three hybrid requests embed a query.
+    }
+
+    [PostgresFact]
+    public async Task HybridKeywordMatch_ChangesSemanticWinnerThroughReciprocalRankFusion()
+    {
+        var store = Store();
+        await store.UpsertAsync(new VectorDocument("semantic-first", "semantic", "database connection recovery",
+            Vector(1, 0), "tenant-a"), CancellationToken.None);
+        await store.UpsertAsync(new VectorDocument("semantic-second", "related", "network troubleshooting",
+            Vector(0.8f, 0.6f), "tenant-a"), CancellationToken.None);
+        await store.UpsertAsync(new VectorDocument("keyword-winner", "keyword", "payment timeout",
+            Vector(0, 1), "tenant-a"), CancellationToken.None);
+        await using var factory = KeywordApi();
+        using var client = factory.CreateClient();
+
+        var semantic = await client.PostAsJsonAsync("/api/semantic-search/search", new { query = "payment timeout", topK = 1 });
+        Assert.Equal(HttpStatusCode.OK, semantic.StatusCode);
+        var semanticBody = await semantic.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("semantic-first", Assert.Single(semanticBody.GetProperty("results").EnumerateArray()).GetProperty("id").GetString());
+
+        var hybrid = await client.PostAsJsonAsync("/api/search/hybrid", new { query = "payment timeout", topK = 1, includeDiagnostics = true });
+        Assert.Equal(HttpStatusCode.OK, hybrid.StatusCode);
+        var body = await hybrid.Content.ReadFromJsonAsync<JsonElement>();
+        var result = Assert.Single(body.GetProperty("results").EnumerateArray());
+        Assert.Equal("keyword-winner", result.GetProperty("chunkId").GetString());
+        Assert.Equal(3, result.GetProperty("diagnostics").GetProperty("semanticRank").GetInt32());
+        Assert.Equal(1, result.GetProperty("diagnostics").GetProperty("keywordRank").GetInt32());
+        Assert.Equal(1d / 63 + 1d / 61, result.GetProperty("fusionScore").GetDouble(), 12);
+        Assert.Equal(1, body.GetProperty("diagnostics").GetProperty("keywordCandidates").GetInt32());
+        Assert.False(body.GetProperty("isPartial").GetBoolean());
+        Assert.Equal(2, factory.Embeddings.Calls); // One semantic baseline and one hybrid request.
+        Assert.Equal(0, factory.Model.Calls);
+    }
+
+    [PostgresFact]
+    public async Task HybridWithoutKeywordMatches_ReturnsSemanticResultsWithoutReportingBranchFailure()
+    {
+        await PutText("semantic-only", "database recovery");
+        await using var factory = KeywordApi();
+        using var client = factory.CreateClient();
+        var response = await client.PostAsJsonAsync("/api/search/hybrid", new { query = "payment timeout", includeDiagnostics = true });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(body.GetProperty("isPartial").GetBoolean());
+        Assert.Empty(body.GetProperty("failedRetrievers").EnumerateArray());
+        Assert.Equal(0, body.GetProperty("diagnostics").GetProperty("keywordCandidates").GetInt32());
+        var result = Assert.Single(body.GetProperty("results").EnumerateArray());
+        Assert.Equal("semantic-only", result.GetProperty("chunkId").GetString());
+        Assert.Equal(JsonValueKind.Null, result.GetProperty("diagnostics").GetProperty("keywordRank").ValueKind);
+        Assert.Equal(0d, result.GetProperty("diagnostics").GetProperty("keywordContribution").GetDouble());
+        Assert.Equal(1, factory.Embeddings.Calls);
+    }
+
+    [PostgresFact]
     public async Task HybridEndpoint_FusesTenantFilteredResultsAndSupportsPartial503()
     {
         await PutText("visible", "payment timeout", new DocumentMetadata(Service: "payment-service"));

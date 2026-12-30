@@ -14,4 +14,7 @@ public interface IKeywordRetriever
 
 public sealed record KeywordRetrievalRequest(string Query, int TopK, MetadataFilter? Filters = null, string? ExactErrorCode = null, bool IsCandidateRetrieval = false);
 
-public sealed record KeywordSearchHit(string Id, string Title, string Content, double LexicalScore, DocumentMetadata Metadata);
+public sealed record KeywordSearchHit(string Id, string Title, string Content, double LexicalScore, DocumentMetadata Metadata)
+{
+    public string? DocumentId { get; init; }
+}
