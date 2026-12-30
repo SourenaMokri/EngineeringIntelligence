@@ -1,0 +1,195 @@
+{
+  "id": "section37-v1",
+  "version": "1.0.0",
+  "filters": {
+    "tags": [
+      "section-3.7"
+    ]
+  },
+  "queries": [
+    {
+      "queryId": "S37-Q001",
+      "query": "E-PAY-042",
+      "relevantDocuments": [
+        {
+          "documentId": "section37-payment-timeout-042",
+          "relevance": 3
+        },
+        {
+          "documentId": "section37-connection-pools",
+          "relevance": 1
+        }
+      ]
+    },
+    {
+      "queryId": "S37-Q002",
+      "query": "Why does the payment provider close a response before it finishes?",
+      "relevantDocuments": [
+        {
+          "documentId": "section37-payment-timeout-043",
+          "relevance": 3
+        },
+        {
+          "documentId": "section37-payment-timeout-042",
+          "relevance": 1
+        }
+      ]
+    },
+    {
+      "queryId": "S37-Q003",
+      "query": "HTTP 401",
+      "relevantDocuments": [
+        {
+          "documentId": "section37-authentication-401",
+          "relevance": 3
+        },
+        {
+          "documentId": "section37-token-expiry",
+          "relevance": 3
+        }
+      ]
+    },
+    {
+      "queryId": "S37-Q004",
+      "query": "An authenticated user cannot access a resource. Which roles and policies should I check?",
+      "relevantDocuments": [
+        {
+          "documentId": "section37-authorization-403",
+          "relevance": 3
+        }
+      ]
+    },
+    {
+      "queryId": "S37-Q005",
+      "query": "How do I troubleshoot NullReferenceException in a request handler?",
+      "relevantDocuments": [
+        {
+          "documentId": "section37-null-reference",
+          "relevance": 3
+        }
+      ]
+    },
+    {
+      "queryId": "S37-Q006",
+      "query": "PostgreSQL connections time out and pool wait time is high. What should I monitor?",
+      "relevantDocuments": [
+        {
+          "documentId": "section37-database-timeout",
+          "relevance": 3
+        },
+        {
+          "documentId": "section37-connection-pools",
+          "relevance": 3
+        }
+      ]
+    },
+    {
+      "queryId": "S37-Q007",
+      "query": "Kafka consumer lag and rebalance pauses: what should I inspect?",
+      "relevantDocuments": [
+        {
+          "documentId": "section37-kafka-lag",
+          "relevance": 3
+        },
+        {
+          "documentId": "section37-kafka-rebalance",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "queryId": "S37-Q008",
+      "query": "Why do AWS ECS deployments fail container health checks?",
+      "relevantDocuments": [
+        {
+          "documentId": "section37-ecs-deployment",
+          "relevance": 3
+        },
+        {
+          "documentId": "section37-ecs-rollback",
+          "relevance": 2
+        }
+      ]
+    },
+    {
+      "queryId": "S37-Q009",
+      "query": "How can I restore the previous healthy task definition after a failed ECS deployment?",
+      "relevantDocuments": [
+        {
+          "documentId": "section37-ecs-rollback",
+          "relevance": 3
+        },
+        {
+          "documentId": "section37-ecs-deployment",
+          "relevance": 1
+        }
+      ]
+    },
+    {
+      "queryId": "S37-Q010",
+      "query": "DynamoDB hot partitions are throttling requests. How should retries use backoff and jitter?",
+      "relevantDocuments": [
+        {
+          "documentId": "section37-dynamodb-throttling",
+          "relevance": 3
+        },
+        {
+          "documentId": "section37-dynamodb-retries",
+          "relevance": 3
+        }
+      ]
+    },
+    {
+      "queryId": "S37-Q011",
+      "query": "HTTP 429",
+      "relevantDocuments": [
+        {
+          "documentId": "section37-api-rate-limit",
+          "relevance": 3
+        }
+      ]
+    },
+    {
+      "queryId": "S37-Q012",
+      "query": "How do I avoid duplicate charges after a payment network timeout?",
+      "relevantDocuments": [
+        {
+          "documentId": "section37-payment-idempotency",
+          "relevance": 3
+        },
+        {
+          "documentId": "section37-payment-timeout-042",
+          "relevance": 1
+        }
+      ]
+    },
+    {
+      "queryId": "S37-Q013",
+      "query": "How should password reset ownership and audit events be handled without exposing tokens?",
+      "relevantDocuments": [
+        {
+          "documentId": "section37-password-reset",
+          "relevance": 3
+        },
+        {
+          "documentId": "section37-password-audit",
+          "relevance": 3
+        }
+      ]
+    },
+    {
+      "queryId": "S37-Q014",
+      "query": "How do I recover an API circuit breaker without retry storms?",
+      "relevantDocuments": [
+        {
+          "documentId": "section37-api-circuit-breaker",
+          "relevance": 3
+        },
+        {
+          "documentId": "section37-api-rate-limit",
+          "relevance": 1
+        }
+      ]
+    }
+  ]
+}

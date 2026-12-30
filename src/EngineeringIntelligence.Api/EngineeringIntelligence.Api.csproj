@@ -11,4 +11,7 @@
     <ProjectReference Include="../EngineeringIntelligence.Application/EngineeringIntelligence.Application.csproj" />
     <ProjectReference Include="../EngineeringIntelligence.Infrastructure/EngineeringIntelligence.Infrastructure.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Content Update="EvaluationData/**/*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

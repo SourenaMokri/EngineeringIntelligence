@@ -1,0 +1,44 @@
+[
+  {
+    "id": "doc-001",
+    "title": "Database Connection Pool Exhaustion",
+    "content": "Investigate exhausted database connection pools by checking connection disposal, long running transactions, active connections and maximum pool size. Ensure all database connections are disposed correctly using await using.",
+    "tenant_id": "tenant-a",
+    "metadata": {}
+  },
+  {
+    "id": "doc-002",
+    "title": "High CPU Utilisation",
+    "content": "When CPU utilisation exceeds 90 percent investigate expensive operations, infinite loops, thread contention and excessive background processing. Use profiling tools to identify CPU intensive methods.",
+    "tenant_id": "tenant-a",
+    "metadata": {}
+  },
+  {
+    "id": "doc-003",
+    "title": "Authentication Token Expired",
+    "content": "HTTP 401 errors may occur when JWT access tokens expire. Validate the token expiration time, issuer and audience. Request a new access token using the refresh token.",
+    "tenant_id": "tenant-a",
+    "metadata": {}
+  },
+  {
+    "id": "doc-004",
+    "title": "Database Query Timeout",
+    "content": "Database queries may time out due to missing indexes, inefficient SQL queries, blocking transactions or excessive database workload. Review query execution plans and investigate slow queries.",
+    "tenant_id": "tenant-a",
+    "metadata": {}
+  },
+  {
+    "id": "doc-005",
+    "title": "Kubernetes Pod Restart",
+    "content": "Repeated Kubernetes pod restarts may indicate memory exhaustion, application crashes, failing liveness probes or incorrect resource limits. Inspect container logs and pod events.",
+    "tenant_id": "tenant-a",
+    "metadata": {}
+  },
+  {
+    "id": "doc-006",
+    "title": "Memory Leak Investigation",
+    "content": "Continuously increasing application memory consumption may indicate a memory leak. Capture memory dumps and investigate retained objects, unmanaged resources and incorrect dependency injection lifetimes.",
+    "tenant_id": "tenant-a",
+    "metadata": {}
+  }
+]

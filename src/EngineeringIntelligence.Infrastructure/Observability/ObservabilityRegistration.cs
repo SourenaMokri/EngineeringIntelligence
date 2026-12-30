@@ -1,4 +1,5 @@
 using EngineeringIntelligence.AI.Core;
+using EngineeringIntelligence.Application;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -47,6 +48,7 @@ public static class ObservabilityRegistration
                     .AddAspNetCoreInstrumentation()
                     .AddHttpClientInstrumentation()
                     .AddSource(AiTelemetry.Name)
+                    .AddSource(RetrievalTelemetry.SourceName)
                     .AddOtlpExporter(ConfigureExporter);
             })
             .WithMetrics(metrics =>
@@ -56,6 +58,7 @@ public static class ObservabilityRegistration
                     .AddHttpClientInstrumentation()
                     .AddRuntimeInstrumentation()
                     .AddMeter(AiTelemetry.Name)
+                    .AddMeter(RetrievalTelemetry.SourceName)
                     .AddMeter(AiCapacityMetrics.MeterName)
                     .AddView(
                         "ai.operation.duration",

@@ -1,0 +1,297 @@
+{
+  "info": {
+    "name": "Engineering Intelligence - Section 3.10 Retrieval Evaluation",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Development only. Dataset local-documents-v1 uses the six existing tenant-a PostgreSQL documents doc-001 through doc-006. No new corpus or seeding is required for the inspected database. Semantic, hybrid and reranked requests use the existing Bedrock pipeline and incur usage. Run capture before baseline comparison. See docs/section-3.10/README.md."
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000"
+    },
+    {
+      "key": "baselineReports",
+      "value": "[]"
+    }
+  ],
+  "item": [
+    {
+      "name": "Calculate deterministic metrics",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"topK\": 3,\n  \"retrievedDocumentIds\": [\n    \"doc-001\",\n    \"doc-004\"\n  ],\n  \"relevantDocuments\": [\n    {\n      \"documentId\": \"doc-001\",\n      \"relevance\": 3\n    }\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/api/evaluation/retrieval/metrics"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Metrics are bounded\", () => { const r=pm.response.json(); [r.precision,r.recall,r.hit,r.reciprocalRank,r.ndcg].forEach(x=>pm.expect(x).to.be.within(0,1)); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Evaluate semantic",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"topK\": 3,\n  \"queries\": [\n    {\n      \"queryId\": \"Q001\",\n      \"query\": \"database connection pools\",\n      \"relevantDocuments\": [\n        {\n          \"documentId\": \"doc-001\",\n          \"relevance\": 3\n        }\n      ]\n    },\n    {\n      \"queryId\": \"Q002\",\n      \"query\": \"maximum pool size\",\n      \"relevantDocuments\": [\n        {\n          \"documentId\": \"doc-001\",\n          \"relevance\": 3\n        }\n      ]\n    },\n    {\n      \"queryId\": \"Q003\",\n      \"query\": \"CPU utilisation\",\n      \"relevantDocuments\": [\n        {\n          \"documentId\": \"doc-002\",\n          \"relevance\": 3\n        }\n      ]\n    }\n  ],\n  \"strategy\": \"semantic\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/api/evaluation/retrieval/run"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Document-level report\", () => pm.expect(pm.response.json().evaluationUnit).to.eql(\"document\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Evaluate keyword",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"topK\": 3,\n  \"queries\": [\n    {\n      \"queryId\": \"Q001\",\n      \"query\": \"database connection pools\",\n      \"relevantDocuments\": [\n        {\n          \"documentId\": \"doc-001\",\n          \"relevance\": 3\n        }\n      ]\n    },\n    {\n      \"queryId\": \"Q002\",\n      \"query\": \"maximum pool size\",\n      \"relevantDocuments\": [\n        {\n          \"documentId\": \"doc-001\",\n          \"relevance\": 3\n        }\n      ]\n    },\n    {\n      \"queryId\": \"Q003\",\n      \"query\": \"CPU utilisation\",\n      \"relevantDocuments\": [\n        {\n          \"documentId\": \"doc-002\",\n          \"relevance\": 3\n        }\n      ]\n    }\n  ],\n  \"strategy\": \"keyword\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/api/evaluation/retrieval/run"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Document-level report\", () => pm.expect(pm.response.json().evaluationUnit).to.eql(\"document\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Evaluate hybrid",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"topK\": 3,\n  \"queries\": [\n    {\n      \"queryId\": \"Q001\",\n      \"query\": \"database connection pools\",\n      \"relevantDocuments\": [\n        {\n          \"documentId\": \"doc-001\",\n          \"relevance\": 3\n        }\n      ]\n    },\n    {\n      \"queryId\": \"Q002\",\n      \"query\": \"maximum pool size\",\n      \"relevantDocuments\": [\n        {\n          \"documentId\": \"doc-001\",\n          \"relevance\": 3\n        }\n      ]\n    },\n    {\n      \"queryId\": \"Q003\",\n      \"query\": \"CPU utilisation\",\n      \"relevantDocuments\": [\n        {\n          \"documentId\": \"doc-002\",\n          \"relevance\": 3\n        }\n      ]\n    }\n  ],\n  \"strategy\": \"hybrid\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/api/evaluation/retrieval/run"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Document-level report\", () => pm.expect(pm.response.json().evaluationUnit).to.eql(\"document\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Evaluate reranked",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"topK\": 3,\n  \"queries\": [\n    {\n      \"queryId\": \"Q001\",\n      \"query\": \"database connection pools\",\n      \"relevantDocuments\": [\n        {\n          \"documentId\": \"doc-001\",\n          \"relevance\": 3\n        }\n      ]\n    },\n    {\n      \"queryId\": \"Q002\",\n      \"query\": \"maximum pool size\",\n      \"relevantDocuments\": [\n        {\n          \"documentId\": \"doc-001\",\n          \"relevance\": 3\n        }\n      ]\n    },\n    {\n      \"queryId\": \"Q003\",\n      \"query\": \"CPU utilisation\",\n      \"relevantDocuments\": [\n        {\n          \"documentId\": \"doc-002\",\n          \"relevance\": 3\n        }\n      ]\n    }\n  ],\n  \"strategy\": \"reranked\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/api/evaluation/retrieval/run"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Document-level report\", () => pm.expect(pm.response.json().evaluationUnit).to.eql(\"document\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Benchmark and capture inline baseline",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"topK\": 3,\n  \"queries\": [\n    {\n      \"queryId\": \"Q001\",\n      \"query\": \"database connection pools\",\n      \"relevantDocuments\": [\n        {\n          \"documentId\": \"doc-001\",\n          \"relevance\": 3\n        }\n      ]\n    },\n    {\n      \"queryId\": \"Q002\",\n      \"query\": \"maximum pool size\",\n      \"relevantDocuments\": [\n        {\n          \"documentId\": \"doc-001\",\n          \"relevance\": 3\n        }\n      ]\n    },\n    {\n      \"queryId\": \"Q003\",\n      \"query\": \"CPU utilisation\",\n      \"relevantDocuments\": [\n        {\n          \"documentId\": \"doc-002\",\n          \"relevance\": 3\n        }\n      ]\n    }\n  ],\n  \"strategies\": [\n    \"semantic\",\n    \"keyword\",\n    \"hybrid\",\n    \"reranked\"\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/api/evaluation/retrieval/benchmark"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "const reports=pm.response.json();",
+              "pm.test(\"All four strategies reported\", () => pm.expect(reports).to.have.length(4));",
+              "pm.test(\"Reports sorted by NDCG\", () => reports.slice(1).forEach((r,i)=>pm.expect(reports[i].summary.ndcgAtK).to.be.at.least(r.summary.ndcgAtK)));",
+              "pm.collectionVariables.set(\"baselineReports\", JSON.stringify(reports));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Compare with captured inline baseline",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"topK\": 3,\n  \"queries\": [\n    {\n      \"queryId\": \"Q001\",\n      \"query\": \"database connection pools\",\n      \"relevantDocuments\": [\n        {\n          \"documentId\": \"doc-001\",\n          \"relevance\": 3\n        }\n      ]\n    },\n    {\n      \"queryId\": \"Q002\",\n      \"query\": \"maximum pool size\",\n      \"relevantDocuments\": [\n        {\n          \"documentId\": \"doc-001\",\n          \"relevance\": 3\n        }\n      ]\n    },\n    {\n      \"queryId\": \"Q003\",\n      \"query\": \"CPU utilisation\",\n      \"relevantDocuments\": [\n        {\n          \"documentId\": \"doc-002\",\n          \"relevance\": 3\n        }\n      ]\n    }\n  ],\n  \"strategies\": [\n    \"semantic\",\n    \"keyword\",\n    \"hybrid\",\n    \"reranked\"\n  ],\n  \"baselines\": {{baselineReports}}\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/api/evaluation/retrieval/benchmark"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Quality gates pass\", () => pm.response.json().forEach(r=>pm.expect(r.qualityGates.passed,JSON.stringify(r.qualityGates.failures)).to.eql(true)));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Benchmark named versioned dataset",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"datasetId\": \"local-documents-v1\",\n  \"strategies\": [\n    \"semantic\",\n    \"keyword\",\n    \"hybrid\",\n    \"reranked\"\n  ],\n  \"topK\": 3\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": "{{baseUrl}}/api/evaluation/retrieval/benchmark-dataset"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Versioned local-corpus reports\", () => pm.response.json().forEach(r=>pm.expect(r.datasetVersion).to.eql(\"1.0.0\")));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

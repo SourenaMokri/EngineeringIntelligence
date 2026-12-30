@@ -13,6 +13,7 @@ public static class ServiceRegistration
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddMemoryCache();
+        services.AddSingleton<IEvaluationDatasetStore, FileEvaluationDatasetStore>();
         services.AddOptions<HybridSearchOptions>().BindConfiguration(HybridSearchOptions.SectionName)
             .Validate(o => o.RrfK > 0 && o.CandidateMultiplier is >= 1 and <= 100 && o.MaxCandidates >= 20 && o.MaxCandidates <= CandidateRetrievalLimits.Maximum
                 && o.BranchTimeoutSeconds is >= 1 and <= 120 && double.IsFinite(o.SemanticWeight) && double.IsFinite(o.KeywordWeight)

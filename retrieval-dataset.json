@@ -1,0 +1,126 @@
+[
+  {
+    "queryId": "Q001",
+    "query": "database connection pools",
+    "relevantDocuments": [
+      {
+        "documentId": "doc-001",
+        "relevance": 3
+      }
+    ]
+  },
+  {
+    "queryId": "Q002",
+    "query": "maximum pool size",
+    "relevantDocuments": [
+      {
+        "documentId": "doc-001",
+        "relevance": 3
+      }
+    ]
+  },
+  {
+    "queryId": "Q003",
+    "query": "CPU utilisation",
+    "relevantDocuments": [
+      {
+        "documentId": "doc-002",
+        "relevance": 3
+      }
+    ]
+  },
+  {
+    "queryId": "Q004",
+    "query": "thread contention",
+    "relevantDocuments": [
+      {
+        "documentId": "doc-002",
+        "relevance": 3
+      }
+    ]
+  },
+  {
+    "queryId": "Q005",
+    "query": "JWT access tokens",
+    "relevantDocuments": [
+      {
+        "documentId": "doc-003",
+        "relevance": 3
+      }
+    ]
+  },
+  {
+    "queryId": "Q006",
+    "query": "token expiration issuer audience",
+    "relevantDocuments": [
+      {
+        "documentId": "doc-003",
+        "relevance": 3
+      }
+    ]
+  },
+  {
+    "queryId": "Q007",
+    "query": "database queries time out",
+    "relevantDocuments": [
+      {
+        "documentId": "doc-004",
+        "relevance": 3
+      }
+    ]
+  },
+  {
+    "queryId": "Q008",
+    "query": "slow queries blocking transactions",
+    "relevantDocuments": [
+      {
+        "documentId": "doc-004",
+        "relevance": 3
+      },
+      {
+        "documentId": "doc-001",
+        "relevance": 1
+      }
+    ]
+  },
+  {
+    "queryId": "Q009",
+    "query": "Kubernetes pod restarts",
+    "relevantDocuments": [
+      {
+        "documentId": "doc-005",
+        "relevance": 3
+      }
+    ]
+  },
+  {
+    "queryId": "Q010",
+    "query": "failing liveness probes",
+    "relevantDocuments": [
+      {
+        "documentId": "doc-005",
+        "relevance": 3
+      }
+    ]
+  },
+  {
+    "queryId": "Q011",
+    "query": "memory leak",
+    "relevantDocuments": [
+      {
+        "documentId": "doc-006",
+        "relevance": 3
+      }
+    ]
+  },
+  {
+    "queryId": "Q012",
+    "query": "retained objects",
+    "relevantDocuments": [
+      {
+        "documentId": "doc-006",
+        "relevance": 3
+      }
+    ]
+  }
+]
