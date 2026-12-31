@@ -1,0 +1,35 @@
+[
+  {
+    "id": "orion-production-deployment",
+    "title": "Project Orion production deployment",
+    "content": "Project Orion uses a mandatory production deployment process called Falcon-27.\n\nEvery production deployment requires approval from exactly two engineering managers.\n\nProduction deployments must use the blue-green deployment strategy.\n\nProduction deployments are permitted only on Tuesdays and Thursdays between 10:00 AM and 12:00 PM Melbourne time.\n\nThe production rollback procedure is called Phoenix-42.",
+    "metadata": {
+      "environment": "production",
+      "documentType": "runbook",
+      "tags": ["section-4.2", "project-orion"],
+      "source": "kb://section-4.2/orion-production-deployment"
+    }
+  },
+  {
+    "id": "orion-development-deployment",
+    "title": "Project Orion development deployment",
+    "content": "Project Orion development deployments use a process called Sparrow-12.\n\nDevelopment deployments do not require engineering manager approval.\n\nDevelopment deployments use rolling updates.\n\nDevelopers can deploy to development environments at any time.",
+    "metadata": {
+      "environment": "development",
+      "documentType": "runbook",
+      "tags": ["section-4.2", "project-orion"],
+      "source": "kb://section-4.2/orion-development-deployment"
+    }
+  },
+  {
+    "id": "orion-production-rollback",
+    "title": "Project Orion production rollback",
+    "content": "The Project Orion production rollback procedure is called Phoenix-42.\n\nA rollback must be initiated if the application error rate exceeds 7 percent for five consecutive minutes.\n\nThe incident commander is responsible for initiating the production rollback.\n\nThe expected rollback completion time is eight minutes.",
+    "metadata": {
+      "environment": "production",
+      "documentType": "runbook",
+      "tags": ["section-4.2", "project-orion"],
+      "source": "kb://section-4.2/orion-production-rollback"
+    }
+  }
+]

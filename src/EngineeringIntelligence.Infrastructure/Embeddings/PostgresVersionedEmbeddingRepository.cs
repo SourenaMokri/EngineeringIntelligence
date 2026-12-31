@@ -33,7 +33,7 @@ public sealed class PostgresVersionedEmbeddingRepository(NpgsqlDataSource dataSo
             SELECT e.chunk_id,e.document_id,e.content_snapshot,
               1-(e.embedding::vector({profile.Dimensions}) <=> @query) AS score,d.title,d.metadata
             FROM versioned_embeddings e JOIN vector_documents d ON d.id=e.document_id
-            WHERE e.embedding_version_id='{profile.VersionId:D}'::uuid AND d.tenant_id=@tenant AND d.metadata @> @filters
+            WHERE e.embedding_version_id='{profile.VersionId:D}'::uuid AND d.tenant_id=@tenant AND (@filters = jsonb_build_object() OR d.metadata @> @filters)
               AND (@minimum IS NULL OR 1-(e.embedding::vector({profile.Dimensions}) <=> @query)>=@minimum)
             ORDER BY e.embedding::vector({profile.Dimensions}) <=> @query,e.chunk_id COLLATE "C" LIMIT @topK
             """, connection, transaction);
@@ -45,7 +45,7 @@ public sealed class PostgresVersionedEmbeddingRepository(NpgsqlDataSource dataSo
         var results = new List<SearchCandidate>();
         await using (var reader = await command.ExecuteReaderAsync(token))
             while (await reader.ReadAsync(token)) results.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetDouble(3))
-            { Title = reader.GetString(4), Metadata = MetadataJson.Deserialize(reader.GetString(5)) });
+            { Title = reader.GetString(4), Metadata = MetadataJson.Deserialize(reader.IsDBNull(5) ? null : reader.GetString(5)) });
         await transaction.CommitAsync(token);
         return results;
     }
@@ -58,7 +58,7 @@ public sealed class PostgresVersionedEmbeddingRepository(NpgsqlDataSource dataSo
             SELECT e.chunk_id,d.title,e.content_snapshot,
               ts_rank_cd(to_tsvector('english'::regconfig,e.content_snapshot),q.value)::double precision,d.metadata,e.document_id
             FROM versioned_embeddings e JOIN vector_documents d ON d.id=e.document_id CROSS JOIN q
-            WHERE e.embedding_version_id=@version AND d.tenant_id=@tenant AND d.metadata @> @filters AND {predicate}
+            WHERE e.embedding_version_id=@version AND d.tenant_id=@tenant AND (@filters = jsonb_build_object() OR d.metadata @> @filters) AND {predicate}
             ORDER BY 4 DESC,e.chunk_id COLLATE "C" LIMIT @topK
             """);
         command.Parameters.AddWithValue("version", profile.VersionId);
@@ -71,7 +71,7 @@ public sealed class PostgresVersionedEmbeddingRepository(NpgsqlDataSource dataSo
         var results = new List<KeywordSearchHit>();
         await using var reader = await command.ExecuteReaderAsync(token);
         while (await reader.ReadAsync(token)) results.Add(new(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetDouble(3),
-            MetadataJson.Deserialize(reader.GetString(4)))
+            MetadataJson.Deserialize(reader.IsDBNull(4) ? null : reader.GetString(4)))
         { DocumentId = reader.GetString(5) });
         return results;
     }

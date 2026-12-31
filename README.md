@@ -60,7 +60,7 @@ source references. Ingestion deterministically extracts recognized error codes;
 whole-code queries select exact structured identifiers separately from linguistic
 matching. Existing metadata is not rewritten by the migration. Semantic ingestion
 still embeds only title/newline/content. Section 3.8 adds hybrid search and RRF over
-these existing services; reranking remains outside the current implementation.
+these existing services; the existing reranking implementation is also reused by RAG.
 
 Apply `database/migrations/005-keyword-search.up.sql` after 003/004, restart the API,
 and optionally run `powershell -File scripts/Seed-Section37.ps1` to seed 20 development
@@ -68,6 +68,13 @@ documents through the existing ingestion endpoint. **Initial/forced live seeding
 and semantic comparisons call Bedrock; keyword requests do not.** Repeat seeding skips
 existing seed IDs unless -Force is specified. Existing documents become linguistically
 searchable automatically when migration 005 populates the generated column.
+
+See the [Section 4.2 guide](docs/section-4.2/README.md) for RAG requests, active-version
+storage, SQL inspection and the existing idempotent reindex/backfill endpoint.
+Development enables embedding versioning; its lifecycle schema and an active profile
+must already exist. Orion's NULL legacy vector columns do not indicate missing
+active-version embeddings. Use reindexing for existing documents; the guide separately
+describes `scripts/Seed-Section42.ps1` for ingesting genuinely new seed documents.
 
 Import the Section-3.7 Postman collection/environment under `postman/` for keyword
 syntax, identifiers, filters, validation and equivalent semantic examples. See the

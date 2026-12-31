@@ -83,7 +83,8 @@ public sealed class PostgresVectorStore(
             FROM vector_documents
             WHERE
                 tenant_id = @tenantId
-                AND metadata @> @filters
+                AND embedding IS NOT NULL
+                AND (@filters = '{}'::jsonb OR metadata @> @filters)
                 AND (@minimumScore IS NULL
                 OR 1 - (embedding <=> @queryEmbedding) >= @minimumScore)
             ORDER BY embedding <=> @queryEmbedding ASC
@@ -126,7 +127,8 @@ public sealed class PostgresVectorStore(
             {
                 while (await reader.ReadAsync(cancellationToken))
                 {
-                    results.Add(new SemanticSearchResult(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetDouble(3), MetadataJson.Deserialize(reader.GetString(4))));
+                    results.Add(new SemanticSearchResult(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetDouble(3),
+                        MetadataJson.Deserialize(reader.IsDBNull(4) ? null : reader.GetString(4))));
                 }
             }
             // The reader must be closed before committing on this connection.

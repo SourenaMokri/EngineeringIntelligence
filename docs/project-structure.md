@@ -15,7 +15,7 @@ Start with [architecture](architecture.md) for project dependencies, reusable co
 | `src/EngineeringIntelligence.AI.Bedrock/` | Provider implementation: `Invocation/`, `Mapping/`, `Embeddings/`, `Configuration/` |
 | `src/EngineeringIntelligence.Application/` | Feature services: `Meetings/`, `EngineeringAnalysis/`, `Conversations/`, `Embeddings/`, `KeywordSearch/`, `HybridSearch/`, `Reranking/`, `Evaluation/`, `Jobs/`, `SemanticCaching/` |
 | `src/EngineeringIntelligence.Application/Prompts/MeetingSummary/` | Shared system prompt, v1/v2 user templates, v3 structured system prompt |
-| `src/EngineeringIntelligence.Application/Rag/` | Section 4.1 application contracts and interfaces only; no RAG pipeline implementation |
+| `src/EngineeringIntelligence.Application/Rag/` | RAG contracts, retrieval/context/prompt/orchestration implementations and options; ingestion pipeline remains a contract only |
 | `src/EngineeringIntelligence.Application/Prompts/EngineeringKnowledge/v1/system.txt` | Semantic-cache generation prompt |
 | `src/EngineeringIntelligence.Infrastructure/` | Concrete stores/providers/workers by feature; start at `ServiceRegistration.cs` to find active implementations |
 | `src/EngineeringIntelligence.Infrastructure/SemanticCaching/Migrations/` | EF migration and model snapshot for response-cache tables only |

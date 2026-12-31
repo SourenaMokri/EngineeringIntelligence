@@ -17,8 +17,13 @@ public static class MetadataJson
     }
 
     public static string SerializeFilters(MetadataFilter? filters) => Serialize(filters?.AsMetadata());
-    public static DocumentMetadata Deserialize(string json) => JsonSerializer.Deserialize<DocumentMetadata>(json, Options)
-        ?? throw new InvalidOperationException("Stored document metadata must be an object.");
+    public static DocumentMetadata? Deserialize(string? json)
+    {
+        if (json is null) return null;
+        // JSON null is absent metadata; other non-object values (including double-serialized
+        // objects) remain data errors. Do not hide malformed stored metadata.
+        return JsonSerializer.Deserialize<DocumentMetadata>(json, Options);
+    }
 
     public static void Validate(DocumentMetadata? metadata)
     {

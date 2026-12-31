@@ -48,7 +48,7 @@ public sealed class RerankingService(
             ex is InvalidDataException or JsonException or TimeoutException
                 or OperationCanceledException or HttpRequestException)
         {
-            logger.LogWarning(ex, "Bedrock reranking failed. Using keyword fallback.");
+            logger.LogWarning("Bedrock reranking failed. ErrorType: {ErrorType}. Using keyword fallback.", ex.GetType().Name);
             fallbackUsed = true;
             applied = RerankerType.Keyword;
             results = await keyword.RerankAsync(query, candidates, cancellationToken);

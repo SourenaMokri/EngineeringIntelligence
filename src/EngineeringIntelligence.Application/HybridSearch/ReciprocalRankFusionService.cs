@@ -26,7 +26,8 @@ public sealed class ReciprocalRankFusionService(IOptions<HybridSearchOptions> op
             var diagnostics = includeDiagnostics ? new SearchResultDiagnostics(s?.Rank, k?.Rank,
                 s?.Candidate.Score, k?.Candidate.Score, semanticContribution, keywordContribution) : null;
             results.Add(new HybridSearchResult(candidate.ChunkId, candidate.DocumentId, candidate.Content,
-                semanticContribution + keywordContribution, diagnostics));
+                semanticContribution + keywordContribution, diagnostics)
+            { Title = candidate.Title, Metadata = candidate.Metadata });
         }
         return results.OrderByDescending(result => result.FusionScore).ThenBy(result => result.ChunkId, StringComparer.Ordinal).Take(topK).ToArray();
     }
