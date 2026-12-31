@@ -1,6 +1,6 @@
 # Implementation status
 
-Source inspection snapshot: 2026-12-31. Includes current working-tree additions; implementation presence is not a claim of runtime verification. No tests, builds, database inspection or external API calls were performed for this documentation. Endpoint/service mappings live in [architecture](architecture.md), storage in [database](database.md), and navigation in [project structure](project-structure.md).
+Source inspection snapshot: 2026-12-31. Includes current working-tree additions; implementation presence is not a claim of runtime verification. The Section 4.2 audit compiled the solution and inspected PostgreSQL metadata using read-only queries; no automated tests or external AI calls were performed. Endpoint/service mappings live in [architecture](architecture.md), storage in [database](database.md), and navigation in [project structure](project-structure.md).
 
 ## Implemented AI capabilities
 
@@ -24,11 +24,22 @@ Paths below are under `src/`.
 
 ## Configuration and practical limits
 
-- `EngineeringIntelligence.Api/appsettings.json` disables `EmbeddingVersioning.Enabled` and `SemanticCache.Enabled` by default. Lifecycle routes additionally require Development and versioning enabled. Cache administration/evaluation/ask routes are Development-only; disabled caching still permits uncached generation through ask. Enabled caching requires a usable active embedding version and the cache migration.
+`EngineeringIntelligence.Application/Rag/` implements hybrid retrieval, optional reranking, bounded/deduplicated context, grounded prompts and source attribution behind `POST http://localhost:5000/api/rag/ask`. Defaults are `topK: 5`, `enableReranking: true`, `includeSources: true`; the earlier `useReranking` alias remains supported. Existing Module 2 invocation and Module 3 retrieval/versioning infrastructure are reused. See the consolidated [Section 4.2 guide](section-4.2/README.md) for contracts, configuration, metadata handling, exact backfill/Postman requests, SQL inspection, all eighteen acceptance scenarios and limitations.
+
+Read-only database inspection found nine populated metadata objects and nine valid active `v1` Titan V2 whole-document embeddings at 1024 dimensions. Orion's three legacy vector columns are NULL by design with versioned ingestion. Development now enables versioned retrieval; legacy search excludes NULL vectors to prevent reading NULL similarity scores. Six older revision markers can be reconciled through the existing reindex endpoint without regenerating matching vectors. No metadata backfill or migrations are required. Live RAG answers and reindex execution remain unverified; automated tests were left unchanged and not run.
+
+The requirement references supplied C# definitions, but none accompany it in the repository; contract shapes follow existing application records. Existing retrieval mapping limits for future adapters:
+
+- `SearchCandidate` preserves document/chunk IDs, title, content, score and optional metadata through semantic and keyword candidate retrieval. Legacy whole-document retrieval uses the stored document ID as its chunk ID.
+- `HybridSearchResult` preserves document/chunk IDs, title, content, optional metadata and fusion score. Its semantic/keyword ranks, branch scores and fusion contributions have no dedicated `RagEvidence` fields. Chunk IDs are unique within each embedding version; hybrid retrieval pins both branches to the selected version.
+- `RerankedResult` has chunk ID, content and both scores (`RelevanceScore` maps to `RerankScore`), but omits document ID/title/metadata; retain original candidates to recover them. `OriginalRank` and `NewRank` have no dedicated evidence fields.
+- Keyword result `Rank` and response-level timings, counts, partial/failure state, diagnostics and reranker/fallback details are not evidence fields. RAG preserves hybrid partial-result behavior and the existing reranking fallback.
+
+- `EngineeringIntelligence.Api/appsettings.json` disables `EmbeddingVersioning.Enabled` and `SemanticCache.Enabled` in base configuration; `appsettings.Development.json` enables versioning and requires the existing lifecycle schema/active profile. Lifecycle routes additionally require Development and versioning enabled. Cache administration/evaluation/ask routes are Development-only; disabled caching still permits uncached generation through ask. Enabled caching requires a usable active embedding version and the cache migration.
 - `docker-compose.yml` has an optional `api` profile that enables semantic caching and supplies local DB/Redis endpoints; it does not apply the ordered migrations or enable embedding versioning. Host configuration can override repository defaults.
 - Default chat uses configured Nova Micro; the routing catalog enables only Micro, with Lite/Pro disabled. Model capability declarations do not implement image input in the existing routed chat endpoint. Model access, credentials and inference-profile availability remain environmental requirements.
 - `Infrastructure/Embeddings/DevelopmentTenantContext.cs` resolves explicit `Lab:TenantId` only in Development; `SemanticCaching/DevelopmentCacheIdentityContext.cs` is also a development identity implementation. There is no registered production authenticated tenant resolver, authentication/authorization middleware, tenant provisioning or PostgreSQL row-level security.
 - Conversations, chat jobs/results, basic cache and usage/budget ledger are process-local and reset with the process. Durable embedding reindex jobs are separate PostgreSQL records. Tool data is illustrative rather than connected operational data.
 - Readiness checks only the presence of Bedrock region/model configuration (`Api/HealthChecks/BedrockReadinessHealthCheck.cs`); it does not prove provider, PostgreSQL or Redis connectivity. Liveness has no dependency checks.
-- Retrieval returns ranked documents/chunks. No general retrieval-augmented answer-generation pipeline is wired into the retrieval endpoints; semantic-cache ask generates using its prompt and question.
+- Retrieval endpoints return ranked documents/chunks; `/api/rag/ask` adds grounded answer generation. Semantic-cache ask continues generating using its own prompt and question.
 - Tests exist in `EngineeringIntelligence.Tests/` and `tests/EngineeringIntelligence.IntegrationTests/`, including infrastructure and optional live coverage. Their current pass/fail state and external service readiness were not assessed here.

@@ -9,6 +9,12 @@ public static class ServiceRegistration
 {
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
+        services.AddOptions<RagOptions>().BindConfiguration(RagOptions.SectionName)
+            .Validate(o => o.IsValid(), "Invalid RAG configuration.").ValidateOnStart();
+        services.AddScoped<IRagRetriever, RagRetriever>();
+        services.AddScoped<IRagContextBuilder, RagContextBuilder>();
+        services.AddSingleton<IRagPromptBuilder, RagPromptBuilder>();
+        services.AddScoped<IRagOrchestrator, RagOrchestrator>();
         services.AddOptions<SemanticCacheOptions>().BindConfiguration(SemanticCacheOptions.SectionName)
             .Validate(o => o.IsValid(), "Invalid semantic cache configuration.").ValidateOnStart();
         services.AddSingleton(TimeProvider.System);

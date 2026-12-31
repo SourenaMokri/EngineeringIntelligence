@@ -1,7 +1,13 @@
+using EngineeringIntelligence.AI.Core;
+
 namespace EngineeringIntelligence.Application;
 
 public sealed record HybridSearchResult(string ChunkId, string DocumentId, string Content,
-    double FusionScore, SearchResultDiagnostics? Diagnostics);
+    double FusionScore, SearchResultDiagnostics? Diagnostics)
+{
+    public string Title { get; init; } = "";
+    public DocumentMetadata? Metadata { get; init; }
+}
 
 public sealed record SearchResultDiagnostics(int? SemanticRank, int? KeywordRank, double? SemanticScore,
     double? KeywordScore, double SemanticContribution, double KeywordContribution);

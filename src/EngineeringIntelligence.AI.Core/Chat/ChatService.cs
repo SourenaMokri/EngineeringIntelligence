@@ -202,13 +202,41 @@ public sealed class ChatService(
             cancellationToken);
     }
 
-    public async Task<ChatResponse> ChatAsync(
+    public Task<ChatResponse> ChatAsync(
      string? systemPrompt,
      string userPrompt,
      CancellationToken cancellationToken = default)
+        => ChatCoreAsync(systemPrompt, userPrompt, 512, 0.2f, cancellationToken);
+
+    public async Task<string> GenerateRagAnswerAsync(
+        string systemPrompt,
+        string userPrompt,
+        int maxOutputTokens,
+        float temperature,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        ArgumentException.ThrowIfNullOrWhiteSpace(systemPrompt);
+        ArgumentException.ThrowIfNullOrWhiteSpace(userPrompt);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxOutputTokens);
+        if (!float.IsFinite(temperature) || temperature is < 0 or > 1)
+            throw new ArgumentOutOfRangeException(nameof(temperature), "Temperature must be between 0 and 1.");
+
+        var response = await ChatCoreAsync(systemPrompt, userPrompt, maxOutputTokens, temperature, cancellationToken);
+        Activity.Current?.SetTag("gen_ai.usage.input_tokens", response.InputTokens);
+        Activity.Current?.SetTag("gen_ai.usage.output_tokens", response.OutputTokens);
+        return response.Response.Trim();
+    }
+
+    private async Task<ChatResponse> ChatCoreAsync(
+        string? systemPrompt,
+        string userPrompt,
+        int maxOutputTokens,
+        float temperature,
+        CancellationToken cancellationToken)
     {
 
-        var request = ModelRequests.Text(_options.ChatModel, systemPrompt, userPrompt);
+        var request = ModelRequests.Text(_options.ChatModel, systemPrompt, userPrompt, maxOutputTokens, temperature);
 
         var stopwatch = Stopwatch.StartNew();
 

@@ -44,7 +44,8 @@ public sealed class SemanticSearchService(
         if (versionContext?.Enabled == true)
             return await RetrieveVersionedAsync(query, candidateK, filters, null, cancellationToken);
         return (await RetrieveCoreAsync(query, candidateK, null, filters, true, cancellationToken))
-            .Select(result => new SearchCandidate(result.Id, result.Id, result.Content, result.Score)).ToArray();
+            .Select(result => new SearchCandidate(result.Id, result.Id, result.Content, result.Score)
+            { Title = result.Title, Metadata = result.Metadata }).ToArray();
     }
 
     private async Task<IReadOnlyList<SemanticSearchResult>> RetrieveCoreAsync(string query, int topK, double? minimumScore,

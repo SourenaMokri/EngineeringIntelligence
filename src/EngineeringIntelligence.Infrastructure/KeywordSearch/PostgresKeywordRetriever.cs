@@ -23,7 +23,7 @@ public sealed class PostgresKeywordRetriever(NpgsqlDataSource dataSource, ITenan
             WITH q AS (SELECT websearch_to_tsquery('english'::regconfig, @query) AS value)
             SELECT id, title, content, ts_rank_cd(search_vector, q.value)::double precision AS lexical_score, metadata
             FROM vector_documents CROSS JOIN q
-            WHERE tenant_id = @tenantId AND metadata @> @filters AND {predicate}
+            WHERE tenant_id = @tenantId AND (@filters = jsonb_build_object() OR metadata @> @filters) AND {predicate}
             ORDER BY lexical_score DESC, id COLLATE "C" ASC
             LIMIT @topK;
             """;
@@ -45,7 +45,8 @@ public sealed class PostgresKeywordRetriever(NpgsqlDataSource dataSource, ITenan
             await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
             {
                 while (await reader.ReadAsync(cancellationToken))
-                    results.Add(new KeywordSearchHit(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetDouble(3), MetadataJson.Deserialize(reader.GetString(4))));
+                    results.Add(new KeywordSearchHit(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetDouble(3),
+                        MetadataJson.Deserialize(reader.IsDBNull(4) ? null : reader.GetString(4))));
             }
             activity?.SetTag("search.results.count", results.Count);
             activity?.SetStatus(ActivityStatusCode.Ok);

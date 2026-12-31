@@ -15,6 +15,7 @@ public sealed class VersionedIndexingService(
     public async Task<PreparedEmbedding> PrepareAsync(EmbeddingChunk chunk, EmbeddingProfile profile,
         PreparedEmbedding? existing, CancellationToken token)
     {
+        token.ThrowIfCancellationRequested();
         var hash = hashService.CalculateHash(chunk.Content);
         if (existing?.ContentHash == hash) return existing;
         var vector = await embeddingService.GenerateEmbeddingAsync(chunk.Content, profile, token);
@@ -26,6 +27,7 @@ public sealed class VersionedIndexingService(
     public async Task<IndexingResult> IndexAsync(EmbeddingChunk chunk, string version,
         CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(chunk);
         ArgumentException.ThrowIfNullOrWhiteSpace(chunk.Id);
         ArgumentException.ThrowIfNullOrWhiteSpace(chunk.DocumentId);

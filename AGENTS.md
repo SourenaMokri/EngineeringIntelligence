@@ -4,7 +4,21 @@
 - Implement only the requested functionality. Prefer simple, maintainable, reusable solutions.
 - Follow existing architecture, project boundaries, naming and coding conventions.
 - Make the smallest complete change; avoid unrelated refactoring, formatting and speculative features.
-- Ask for clarification only when material ambiguity prevents a correct implementation.
+
+## Autonomy and Decision Making
+
+- Work autonomously and make reasonable technical decisions based on the requirements and existing codebase.
+- Do not block implementation because example code, proposed definitions or implementation details are missing when the functional requirements are sufficiently clear.
+- Treat supplied code examples as implementation guidance unless explicitly identified as mandatory contracts.
+- Infer appropriate class definitions, interfaces, DTOs, naming conventions and default values from existing implementations.
+- Adapt proposed implementations to the existing architecture rather than requiring exact code definitions.
+- Resolve minor ambiguities using established engineering practices.
+- Expand repository exploration when necessary to complete the task.
+- Ask for clarification only when missing information prevents a correct implementation or when a decision could introduce significant breaking changes, security risks or data loss.
+- Document significant assumptions in the final response.
+- Prioritise completing the requested implementation over strictly minimising token consumption.
+- Do not implement, modify or execute automated tests unless explicitly requested.
+
 
 ## Context and usage efficiency
 - Use targeted searches and inspect only relevant files and dependencies. Expand scope when necessary for correctness.

@@ -15,7 +15,8 @@ public sealed class KeywordSearchService(IKeywordSearchStore retriever, IOptions
     {
         CandidateRetrievalLimits.Validate(candidateK);
         return (await SearchCoreAsync(new KeywordSearchRequest(query, candidateK, filters), cancellationToken, true)).Results
-            .Select(result => new SearchCandidate(result.ChunkId, result.DocumentId, result.Content, result.LexicalScore)).ToArray();
+            .Select(result => new SearchCandidate(result.ChunkId, result.DocumentId, result.Content, result.LexicalScore)
+            { Title = result.Title, Metadata = result.Metadata }).ToArray();
     }
 
     private async Task<KeywordSearchResponse> SearchCoreAsync(KeywordSearchRequest request, CancellationToken cancellationToken, bool candidateRetrieval)
@@ -49,7 +50,7 @@ public sealed class KeywordSearchService(IKeywordSearchStore retriever, IOptions
             {
                 processing?.SetTag("search.type", "keyword");
                 results = hits.Select((hit, index) => new KeywordSearchResult(hit.Id, hit.DocumentId ?? hit.Id, hit.Title, hit.Content,
-                    hit.LexicalScore, index + 1, hit.Metadata, hit.Metadata.Source)).ToArray();
+                    hit.LexicalScore, index + 1, hit.Metadata, hit.Metadata?.Source)).ToArray();
                 processing?.SetTag("search.results.count", results.Length);
             }
             activity?.SetTag("search.results.count", results.Length);
